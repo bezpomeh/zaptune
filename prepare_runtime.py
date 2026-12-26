@@ -20,6 +20,12 @@ import shutil
 import sys
 from pathlib import Path
 
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 APP_DIR = Path(__file__).resolve().parent
 DST = APP_DIR / "runtime" / "zapret"
 DEFAULT_SRC = Path(r"C:\Zapret\Dev")

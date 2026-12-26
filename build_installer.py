@@ -21,6 +21,12 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 APP_DIR = Path(__file__).resolve().parent
 DIST = APP_DIR / "dist"
 BUILD = APP_DIR / "build_installer"
