@@ -1,0 +1,44 @@
+MIT License
+
+Copyright (c) 2026 ZapTune contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+ZapTune — самостоятельная программа: в комплект входят собственные копии
+компонентов с открытым исходным кодом (папка runtime\zapret и др.).
+Установленный Zapret GUI (C:\Zapret\Dev) не требуется.
+
+Сторонние компоненты:
+
+* runtime\zapret — движок zapret (winws.exe, winws2.exe, lua, lists, bin,
+  windivert.filter, пресеты): bol-van/zapret, лицензия MIT; адаптированные
+  пресеты Flowseal 1.10.3 — Flowseal/zapret-discord-youtube (MIT).
+* runtime\zapret\exe\WinDivert.dll, Monkey64.sys — WinDivert
+  (basil00/WinDivert), лицензия LGPLv3 (двойное лицензирование LGPLv3/GPLv2).
+* runtime\zapret\exe\dnscrypt-proxy.exe — DNSCrypt/dnscrypt-proxy, лицензия ISC
+  (текст: runtime\zapret\exe\dnscrypt-proxy.LICENSE.txt).
+* flowseal2\ — Flowseal zapret-discord-youtube 2.0.0 (MIT, включает наработки
+  bol-van/zapret, MIT; текст: flowseal2\LICENSE.txt).
+* tgws\ — Flowseal tg-ws-proxy (MIT; текст: tgws\LICENSE.txt).
+* warp\sing-box.exe — SagerNet/sing-box, лицензия GPLv3
+  (текст: warp\sing-box.LICENSE.txt); warp\wintun.dll — WinTun (GPLv2 с
+  исключением для распространения в составе других программ).
+* Python-зависимости сборки: pystray, Pillow, pywebview, pythonnet, httpx, h2,
+  cryptography, certifi, psutil — под своими открытыми лицензиями.

@@ -1,0 +1,2211 @@
+# -*- coding: utf-8 -*-
+"""ZapTune engine: управление winws2, проверки, автоподбор и фоновый мониторинг."""
+from __future__ import annotations
+
+import copy
+import ctypes
+import json
+import os
+import random
+import re
+import shutil
+import socket
+import ssl
+import statistics
+import struct
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import orch
+
+try:
+    import psutil
+except Exception:  # pragma: no cover
+    psutil = None
+
+APP_VERSION = "1.3.0"
+FROZEN = bool(getattr(sys, "frozen", False))
+
+
+def _pick_data_dir() -> Path:
+    env = os.environ.get("ZAPTUNE_DATA_DIR")
+    if env:
+        return Path(env)
+    if FROZEN:
+        exe_dir = Path(sys.executable).resolve().parent
+        # Установленная версия (C:\ZapTune): всё храним рядом с exe, если папка доступна на запись,
+        # иначе — в %LOCALAPPDATA%\ZapTune.
+        cand = exe_dir / "data"
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            probe = cand / ".write_test"
+            probe.write_text("ok", encoding="ascii")
+            probe.unlink()
+            # одноразовый переезд данных из старой версии (хранила их в %LOCALAPPDATA%\ZapTune)
+            try:
+                old = Path(os.environ.get("LOCALAPPDATA") or "") / "ZapTune"
+                if (old.is_dir() and old.resolve() != cand.resolve()
+                        and not (cand / "state.json").is_file() and (old / "state.json").is_file()):
+                    for item in old.iterdir():
+                        dst = cand / item.name
+                        if dst.exists():
+                            continue
+                        try:
+                            if item.is_dir():
+                                shutil.copytree(item, dst)
+                            elif item.is_file():
+                                shutil.copy2(item, dst)
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+            return cand
+        except Exception:
+            pass
+        return Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "ZapTune"
+    return Path(__file__).resolve().parent / "data"
+
+
+if FROZEN:
+    # PyInstaller onefile: ресурсы распакованы в _MEIPASS, данные — рядом с exe или в %LOCALAPPDATA%
+    RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    APP_DIR = Path(sys.executable).resolve().parent
+else:
+    RESOURCE_DIR = Path(__file__).resolve().parent
+    APP_DIR = RESOURCE_DIR
+STATIC_DIR = RESOURCE_DIR / "static"
+PRESETS_DIR = RESOURCE_DIR / "presets"
+DATA_DIR = _pick_data_dir()
+STATE_FILE = DATA_DIR / "state.json"
+CONFIG_DIR = DATA_DIR / "configs"
+ICON_PATH = (APP_DIR / "icon.ico") if (APP_DIR / "icon.ico").is_file() else (RESOURCE_DIR / "icon.ico")
+
+
+def _resolve_zapret_dir() -> Path:
+    """Собственный рантайм ZapTune (winws2, lua, lists, bin, пресеты, dnscrypt-proxy).
+
+    ZapTune — самостоятельная программа: используется только своя копия компонентов
+    в <папка программы>\\runtime\\zapret (установленная версия) или внутри exe
+    (_MEIPASS\\runtime\\zapret). В исходниках без папки runtime — C:\\Zapret\\Dev
+    как резервный вариант для разработки.
+    """
+    if FROZEN:
+        cands = [APP_DIR / "runtime" / "zapret", RESOURCE_DIR / "runtime" / "zapret"]
+    else:
+        here = Path(__file__).resolve().parent
+        cands = [here / "runtime" / "zapret", APP_DIR / "runtime" / "zapret"]
+    for p in cands:
+        if (p / "exe" / "winws2.exe").is_file():
+            return p
+    if not FROZEN and Path(r"C:\Zapret\Dev\exe\winws2.exe").is_file():
+        return Path(r"C:\Zapret\Dev")
+    return cands[0]
+
+
+DEFAULT_ZAPRET_DIR = _resolve_zapret_dir()
+
+
+def flowseal2_dir() -> Path | None:
+    """Каталог с рантаймом Flowseal 2.0.0 (bin/winws2.exe, lua, lists, presets)."""
+    dirs = [APP_DIR / "flowseal2", RESOURCE_DIR / "flowseal2"] if FROZEN else [RESOURCE_DIR / "flowseal2", APP_DIR / "flowseal2"]
+    for d in dirs:
+        if (d / "bin" / "winws2.exe").is_file() and (d / "presets").is_dir():
+            return d
+    return None
+
+
+def is_user_admin() -> bool:
+    try:
+        return ctypes.windll.shell32.IsUserAnAdmin() != 0
+    except Exception:
+        return False
+
+
+def clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+# ---------------------------------------------------------------------------
+# Проверки (пробы)
+# ---------------------------------------------------------------------------
+
+def _tcp(pid, name, url, category, critical, weight, read=65536):
+    return dict(id=pid, name=name, type="tcp", url=url, category=category,
+                critical=critical, weight=weight, read=read)
+
+
+def _stun(pid, name, host, port, category="voice", critical=True, weight=1.0):
+    return dict(id=pid, name=name, type="stun", host=host, port=port,
+                category=category, critical=critical, weight=weight)
+
+
+FULL_PROBES = [
+    _tcp("youtube", "YouTube", "https://www.youtube.com/", "blocked", True, 1.2),
+    _tcp("ytimg", "YouTube превью", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", "blocked", True, 1.0, 8192),
+    _tcp("discord", "Discord", "https://discord.com/", "blocked", True, 1.0),
+    _tcp("discord_cdn", "Discord CDN", "https://cdn.discordapp.com/", "blocked", False, 0.6),
+    _tcp("roblox", "Roblox", "https://www.roblox.com/", "blocked", True, 1.0),
+    _tcp("roblox_assets", "Roblox ассеты", "https://assetdelivery.roblox.com/", "blocked", True, 1.2),
+    _tcp("rbx_cf", "Roblox CDN (CloudFront)", "https://tr.rbxcdn.com/", "blocked", True, 1.2),
+    _tcp("rbx_akamai", "Roblox CDN (Akamai)", "https://c0.rbxcdn.com/", "blocked", True, 1.2),
+    _tcp("instagram", "Instagram", "https://www.instagram.com/", "blocked", False, 0.7),
+    _tcp("x", "X (Twitter)", "https://x.com/", "blocked", False, 0.7),
+    _tcp("wikipedia", "Wikipedia", "https://www.wikipedia.org/", "blocked", False, 0.7),
+    _tcp("rutracker", "RuTracker", "https://rutracker.org/", "blocked", False, 0.7),
+    _tcp("github", "GitHub", "https://github.com/", "normal", True, 0.8),
+    _tcp("yandex", "Яндекс", "https://ya.ru/", "normal", True, 0.8),
+    _tcp("vk", "VK", "https://vk.com/", "normal", True, 0.8),
+    _tcp("ozon", "Ozon", "https://www.ozon.ru/", "normal", True, 0.8),
+    _tcp("mailru", "Mail.ru", "https://mail.ru/", "normal", True, 0.6),
+    _stun("stun_cf", "Голос/UDP (Cloudflare STUN)", "stun.cloudflare.com", 3478, "voice", True, 1.5),
+    _stun("stun_sipnet", "Голос/UDP (резерв, SIPNET)", "stun.sipnet.ru", 3478, "voice", False, 0.8),
+]
+
+QUICK_IDS = {"youtube", "ytimg", "discord", "roblox", "roblox_assets", "rbx_cf",
+             "rbx_akamai", "github", "yandex", "vk", "stun_cf", "stun_sipnet"}
+QUICK_PROBES = [p for p in FULL_PROBES if p["id"] in QUICK_IDS]
+
+
+class Prober:
+    def __init__(self):
+        self.ctx = ssl.create_default_context()
+
+    def tcp(self, spec: dict, timeout: float = 5.0) -> dict:
+        url = spec["url"]
+        u = urlsplit(url)
+        host = u.hostname
+        port = int(spec.get("port") or u.port or 443)
+        path = (u.path or "/") + (("?" + u.query) if u.query else "")
+        res = {
+            "id": spec["id"], "name": spec["name"], "type": "tcp",
+            "category": spec["category"], "critical": spec["critical"],
+            "weight": spec["weight"], "url": url, "host": host, "port": port,
+            "ok": False, "status": 0, "ttfb_ms": None, "tls_ms": None,
+            "conn_ms": None, "total_ms": None, "speed_kbps": None,
+            "error": "",
+        }
+        t0 = time.perf_counter()
+        sock = None
+        ssock = None
+        ctx = self.ctx
+        if spec.get("insecure"):
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        try:
+            try:
+                infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                ip = infos[0][4][0]
+            except Exception as e:
+                res["error"] = "DNS: " + str(e)[:60]
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            t_dns = time.perf_counter()
+            try:
+                sock = socket.create_connection((ip, port), timeout=timeout)
+            except Exception as e:
+                res["error"] = "TCP: " + (type(e).__name__ if not str(e) else str(e))[:60]
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            t_conn = time.perf_counter()
+            try:
+                sock.settimeout(timeout)
+                ssock = ctx.wrap_socket(sock, server_hostname=host)
+            except Exception as e:
+                res["error"] = "TLS: " + (type(e).__name__ if not str(e) else str(e))[:60]
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            t_tls = time.perf_counter()
+            req = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
+                   f"User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   f"(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36\r\n"
+                   f"Accept: */*\r\nConnection: close\r\n\r\n")
+            ssock.sendall(req.encode())
+            ssock.settimeout(timeout)
+            first = b""
+            while b"\r\n\r\n" not in first and len(first) < 16384:
+                chunk = ssock.recv(4096)
+                if not chunk:
+                    break
+                first += chunk
+            t_first = time.perf_counter()
+            if not first:
+                res["error"] = "HTTP: пустой ответ"
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            line = first.split(b"\r\n", 1)[0].decode("latin1", "replace")
+            parts = line.split(" ")
+            try:
+                status = int(parts[1])
+            except Exception:
+                status = 0
+            res["status"] = status
+            res["ttfb_ms"] = round((t_first - t0) * 1000)
+            res["conn_ms"] = round((t_conn - t_dns) * 1000)
+            res["tls_ms"] = round((t_tls - t_conn) * 1000)
+            # немного докачаем тело, чтобы оценить скорость
+            body = len(first)
+            limit = int(spec.get("read", 65536))
+            dl_start = time.perf_counter()
+            dl_deadline = dl_start + 1.0
+            ssock.settimeout(0.6)
+            while body < limit and time.perf_counter() < dl_deadline:
+                try:
+                    chunk = ssock.recv(16384)
+                except socket.timeout:
+                    break
+                except Exception:
+                    break
+                if not chunk:
+                    break
+                body += len(chunk)
+            dl_dt = max(time.perf_counter() - dl_start, 0.002)
+            try:
+                res["speed_kbps"] = round((body / 1024.0) / dl_dt, 1)
+            except Exception:
+                res["speed_kbps"] = None
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            res["ok"] = bool(100 <= status < 500)
+            if not res["ok"] and not res["error"]:
+                res["error"] = f"HTTP {status}"
+            return res
+        except Exception as e:
+            res["error"] = (type(e).__name__ + ": " + str(e))[:70]
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+        finally:
+            try:
+                if ssock is not None:
+                    ssock.close()
+                elif sock is not None:
+                    sock.close()
+            except Exception:
+                pass
+
+    def stun(self, spec: dict, tries: int = 3, timeout: float = 1.2) -> dict:
+        host = spec["host"]
+        port = int(spec["port"])
+        res = {
+            "id": spec["id"], "name": spec["name"], "type": "stun",
+            "category": spec.get("category", "voice"), "critical": spec["critical"],
+            "weight": spec["weight"], "host": host, "port": port,
+            "ok": False, "rtt_ms": None, "loss": 1.0,
+            "replies": 0, "tries": tries, "error": "",
+        }
+        try:
+            ip = socket.gethostbyname(host)
+        except Exception as e:
+            res["error"] = "DNS: " + str(e)[:60]
+            return res
+        rtts = []
+        replies = 0
+        for _ in range(tries):
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                tid = os.urandom(12)
+                req = struct.pack("!HHI12s", 0x0001, 0, 0x2112A442, tid)
+                t0 = time.perf_counter()
+                s.sendto(req, (ip, port))
+                deadline = t0 + timeout
+                # winws2 (fake stun) может подкинуть клиенту поддельный ответ со своим
+                # transaction id — читаем все датаграммы до дедлайна и ждём настоящий,
+                # в котором transaction id совпадает с нашим.
+                while True:
+                    remaining = deadline - time.perf_counter()
+                    if remaining <= 0:
+                        break
+                    s.settimeout(remaining)
+                    try:
+                        data, _addr = s.recvfrom(512)
+                    except Exception:
+                        break
+                    if len(data) >= 20 and data[:2] == b"\x01\x01" and data[4:8] == b"\x21\x12\xa4\x42" and data[8:20] == tid:
+                        rtts.append((time.perf_counter() - t0) * 1000)
+                        replies += 1
+                        break
+            except Exception:
+                pass
+            finally:
+                s.close()
+            time.sleep(0.05)
+        res["replies"] = replies
+        res["loss"] = round(1.0 - replies / float(tries), 3)
+        if replies:
+            res["rtt_ms"] = round(statistics.mean(rtts), 1)
+        res["ok"] = replies >= (tries // 2 + 1)
+        if not res["ok"] and not res["error"]:
+            res["error"] = "нет ответа STUN"
+        return res
+
+
+def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0) -> list:
+    prober = prober or Prober()
+
+    def one(spec):
+        if spec["type"] == "stun":
+            return prober.stun(spec, tries=3 if spec in FULL_PROBES else 2, timeout=1.1)
+        return prober.tcp(spec, timeout=timeout)
+
+    workers = min(10, max(4, len(probes_spec)))
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        results = list(ex.map(one, probes_spec))
+    return results
+
+
+def score_results(results: list) -> dict:
+    if not results:
+        return {"score": 0.0, "health": 0.0, "avg_ttfb": None, "voice_rtt": None,
+                "voice_loss": 1.0, "crit_fail": 0, "normal_fail": 0,
+                "voice_fail": 0, "ok_count": 0, "total": 0}
+    total_w = sum(r["weight"] for r in results) or 1.0
+    ok_w = sum(r["weight"] for r in results if r["ok"])
+    health = 100.0 * ok_w / total_w
+
+    tcp_ok = [r for r in results if r["type"] == "tcp" and r["ok"] and r.get("ttfb_ms") is not None]
+    avg_ttfb = statistics.mean([r["ttfb_ms"] for r in tcp_ok]) if tcp_ok else 6000.0
+
+    voice = [r for r in results if r["type"] == "stun"]
+    v_replies = sum(r.get("replies", 0) for r in voice)
+    v_tries = sum(r.get("tries", 0) for r in voice)
+    voice_loss = (1.0 - v_replies / float(v_tries)) if v_tries else 0.0
+    rtts = [(r["rtt_ms"], r["weight"]) for r in voice if r["ok"] and r.get("rtt_ms") is not None]
+    if rtts:
+        wsum = sum(w for _, w in rtts)
+        voice_rtt = sum(v * w for v, w in rtts) / wsum if wsum else None
+    else:
+        voice_rtt = None
+    voice_fail = sum(1 for r in voice if not r["ok"])
+
+    crit_fail = sum(1 for r in results if r["critical"] and not r["ok"])
+    normal_fail = sum(1 for r in results if r["category"] == "normal" and not r["ok"])
+
+    lat_pen = clamp((avg_ttfb - 450.0) / 80.0, 0.0, 12.0)
+    voice_pen = 0.0
+    if voice:
+        if voice_loss > 0:
+            voice_pen += min(30.0, voice_loss * 40.0)
+        if voice_rtt is not None and voice_rtt > 220.0:
+            voice_pen += min(15.0, (voice_rtt - 220.0) / 30.0)
+        voice_pen += voice_fail * 5.0
+    normal_pen = normal_fail * 12.0
+
+    score = clamp(health - lat_pen - voice_pen - normal_pen, 0.0, 100.0)
+    rank = score - crit_fail * 18.0 - normal_fail * 10.0 - voice_fail * 8.0
+    return {
+        "score": round(score, 1),
+        "health": round(health, 1),
+        "avg_ttfb": round(avg_ttfb, 1),
+        "voice_rtt": round(voice_rtt, 1) if voice_rtt is not None else None,
+        "voice_loss": round(voice_loss, 3),
+        "crit_fail": crit_fail,
+        "normal_fail": normal_fail,
+        "voice_fail": voice_fail,
+        "ok_count": sum(1 for r in results if r["ok"]),
+        "total": len(results),
+        "lat_pen": round(lat_pen, 1),
+        "voice_pen": round(voice_pen, 1),
+        "normal_pen": round(normal_pen, 1),
+        "rank": round(rank, 1),
+    }
+
+
+# ---------------------------------------------------------------------------
+# winws2
+# ---------------------------------------------------------------------------
+
+def transform_preset(preset_path: Path, out_path: Path) -> Path:
+    """Повторяет преобразование пресета в конфиг winws2, как это делает GUI."""
+    text = preset_path.read_text(encoding="utf-8", errors="replace")
+    out = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("--name=") and (" " in line or any(ord(c) > 127 for c in line)):
+            line = "'" + line + "'"
+        out.append(line)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    return out_path
+
+
+_BAT_WINWS2_RE = re.compile(r'winws2\.exe"?\s+(.*)$', re.S)
+_BAT_VAR_RE = re.compile(r"%[A-Za-z_][A-Za-z0-9_]*%")
+
+
+def _join_bat_continuations(text: str) -> str:
+    """Склеивает строки .bat, продолженные символом ^."""
+    out, buf = [], ""
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if buf:
+            if not line.strip():
+                continue  # пустые строки внутри продолжения команды пропускаем
+            line = buf + " " + line.lstrip()
+            buf = ""
+        if line.endswith("^"):
+            buf = line[:-1].rstrip()
+            continue
+        out.append(line)
+    if buf:
+        out.append(buf)
+    return "\n".join(out)
+
+
+def _split_win_args(cmd: str) -> list:
+    """Разбивает командную строку как Windows (двойные кавычки убираются)."""
+    args, cur, inq, has = [], [], False, False
+    for ch in cmd:
+        if ch == '"':
+            inq = not inq
+            has = True
+            continue
+        if ch.isspace() and not inq:
+            if cur or has:
+                args.append("".join(cur))
+                cur, has = [], False
+            continue
+        cur.append(ch)
+    if cur or has:
+        args.append("".join(cur))
+    return args
+
+
+def parse_flowseal2_bat(preset_path: Path, fs2_dir: Path | None = None) -> list:
+    """Превращает .bat-пресет Flowseal 2.0.0 в список аргументов winws2.
+
+    Значения по умолчанию как у Flowseal при выключенных доп. функциях:
+    GameFilter = порт 12 (заглушка), YouTube WS выключен. Пути к lua/ и lists/
+    подставляются АБСОЛЮТНЫЕ (как в родных .bat Flowseal, где %~dp0lists\\ —
+    абсолютный путь): winws2 не открывает ipset/hostlist по относительным путям
+    с «..». Аргументы с пробелами заключаются в одинарные кавычки (как --name=).
+    """
+    preset_path = Path(preset_path)
+    fs2 = Path(fs2_dir) if fs2_dir else preset_path.parent.parent
+    base = fs2.resolve().as_posix().rstrip("/")
+    text = _join_bat_continuations(preset_path.read_text(encoding="utf-8", errors="replace"))
+    cmd = None
+    for line in text.splitlines():
+        m = _BAT_WINWS2_RE.search(line)
+        if m and "--wf-" in m.group(1):
+            cmd = m.group(1)
+            break
+    if cmd is None:
+        raise ValueError("в .bat не найдена команда запуска winws2.exe")
+    subs = {
+        "%~dp0": base + "/", "%BIN%": base + "/bin/", "%LISTS%": base + "/lists/", "%LUA%": base + "/lua/",
+        "%GameFilterTCP%": "12", "%GameFilterUDP%": "12", "%GameFilter%": "12",
+        "%YoutubeWSOptions%": "", "%YoutubeWSProfile%": "", "%YoutubeWSActions%": "",
+        "%YoutubeWSExtra%": "", "..\\lua\\": base + "/lua/", "..\\lists\\": base + "/lists/",
+    }
+    for k, v in subs.items():
+        cmd = cmd.replace(k, v)
+    args = []
+    for tok in _split_win_args(cmd):
+        tok = tok.strip().lstrip("^")
+        if not tok or _BAT_VAR_RE.search(tok):
+            continue
+        # один аргумент на строку конфига winws2: пробелы внутри — в одинарных кавычках
+        if (" " in tok or "\t" in tok or tok.startswith("--name=") and " " in tok) and not (
+                tok.startswith("'") and tok.endswith("'")):
+            tok = "'" + tok + "'"
+        args.append(tok)
+    if not args:
+        raise ValueError("пустой список аргументов после разбора .bat")
+    return args
+
+
+def transform_flowseal2_bat(preset_path: Path, out_path: Path, fs2_dir: Path | None = None) -> Path:
+    """Пишет конфиг winws2 (по одному аргументу на строку) из .bat Flowseal 2.0.0."""
+    args = parse_flowseal2_bat(preset_path, fs2_dir=fs2_dir)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(args) + "\n", encoding="utf-8", newline="\n")
+    return out_path
+
+
+class RealWinws:
+    simulate = False
+
+    def __init__(self, zapret_dir: Path):
+        self.zapret_dir = zapret_dir
+        self.exe = zapret_dir / "exe" / "winws2.exe"
+        self.log_path = DATA_DIR / "winws2.log"
+        self.proc = None
+        self.pid = None
+        self.exe_used = str(self.exe)
+
+    # --- processes ---
+    @staticmethod
+    def _procs_by_name(name: str):
+        if psutil is None:
+            return []
+        name = name.lower()
+        out = []
+        for p in psutil.process_iter(["name"]):
+            try:
+                if (p.info.get("name") or "").lower() == name:
+                    out.append(p)
+            except Exception:
+                pass
+        return out
+
+    def kill_winws(self, wait=1.5):
+        procs = self._procs_by_name("winws2.exe")
+        for p in procs:
+            try:
+                p.kill()
+            except Exception:
+                pass
+        if procs:
+            deadline = time.time() + wait
+            while time.time() < deadline:
+                if not self._procs_by_name("winws2.exe"):
+                    break
+                time.sleep(0.05)
+        self.proc = None
+        self.pid = None
+
+    def official_gui_running(self) -> bool:
+        return bool(self._procs_by_name("zapret.exe"))
+
+    def kill_official(self) -> bool:
+        killed = False
+        for p in self._procs_by_name("zapret.exe"):
+            try:
+                p.kill()
+                killed = True
+            except Exception:
+                pass
+        self.kill_winws()
+        return killed
+
+    def is_running(self) -> bool:
+        if self.proc is not None:
+            if self.proc.poll() is None:
+                return True
+            self.proc = None
+            self.pid = None
+        return bool(self._procs_by_name("winws2.exe"))
+
+    def log_tail(self, n=6) -> str:
+        try:
+            txt = self.log_path.read_text(encoding="utf-8", errors="replace")
+            lines = [l.strip() for l in txt.splitlines() if l.strip()]
+            return " | ".join(lines[-n:])[:400]
+        except Exception:
+            return ""
+
+    def start(self, preset_path: Path, cid: str, cand: dict | None = None, overrides=None):
+        kind = (cand or {}).get("kind") or "preset"
+        exe = self.exe
+        workdir = self.zapret_dir
+        cfg_path = CONFIG_DIR / f"{cid}.txt"
+        try:
+            if kind == "flowseal2":
+                fs2 = flowseal2_dir()
+                if fs2 is None:
+                    return False, "не найден рантайм Flowseal 2.0.0 (flowseal2\\bin\\winws2.exe)"
+                exe = fs2 / "bin" / "winws2.exe"
+                workdir = fs2 / "bin"
+                base_args = parse_flowseal2_bat(preset_path, fs2_dir=fs2)
+                if overrides:
+                    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+                    cfg_path.write_text(orch.format_config(orch.compose_config(base_args, overrides)),
+                                        encoding="utf-8", newline="\n")
+                    cfg = cfg_path
+                else:
+                    cfg = transform_flowseal2_bat(preset_path, cfg_path, fs2_dir=fs2)
+            else:
+                if overrides:
+                    base_args = orch.read_preset_args(preset_path)
+                    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+                    cfg_path.write_text(orch.format_config(orch.compose_config(base_args, overrides)),
+                                        encoding="utf-8", newline="\n")
+                    cfg = cfg_path
+                else:
+                    cfg = transform_preset(preset_path, cfg_path)
+        except Exception as e:  # noqa: BLE001
+            return False, f"ошибка подготовки конфига: {e}"
+        if not exe.is_file():
+            return False, f"не найден {exe}"
+        self.kill_official() if self.official_gui_running() else None
+        self.kill_winws()
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            logf = open(self.log_path, "wb")
+        except Exception:
+            logf = subprocess.DEVNULL
+        flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+        try:
+            p = subprocess.Popen([str(exe), "@" + str(cfg)], cwd=str(workdir),
+                                 stdout=logf, stderr=subprocess.STDOUT, creationflags=flags)
+        except Exception as e:
+            return False, f"не удалось запустить winws2: {e}"
+        finally:
+            try:
+                if logf is not subprocess.DEVNULL:
+                    logf.close()
+            except Exception:
+                pass
+        self.exe_used = str(exe)
+        self.proc = p
+        self.pid = p.pid
+        time.sleep(0.95)
+        if p.poll() is not None:
+            err = self.log_tail() or f"winws2 завершился с кодом {p.returncode}"
+            self.proc = None
+            self.pid = None
+            return False, err
+        return True, ""
+
+    def stop_ours(self):
+        # Останавливаем только СВОЙ процесс winws2, не трогая чужие
+        # (например, winws2, запущенный официальным GUI).
+        if self.proc is not None:
+            try:
+                if self.proc.poll() is None:
+                    self.proc.terminate()
+                    try:
+                        self.proc.wait(timeout=1.2)
+                    except Exception:
+                        self.proc.kill()
+            except Exception:
+                pass
+        self.proc = None
+        self.pid = None
+
+
+class FakeWinws:
+    simulate = True
+
+    def __init__(self, zapret_dir: Path):
+        self.zapret_dir = zapret_dir
+        self.proc = None
+        self.pid = None
+        self.active = None
+
+    def kill_winws(self, wait=0):
+        self.pid = None
+        self.proc = None
+
+    def official_gui_running(self):
+        return False
+
+    def kill_official(self):
+        return False
+
+    def is_running(self):
+        return self.pid is not None
+
+    def start(self, preset_path: Path, cid: str, cand: dict | None = None, overrides=None):
+        self.pid = 10000 + (abs(hash(cid)) % 5000)
+        self.proc = None
+        self.active = cid
+        self.last_overrides = overrides or []
+        return True, ""
+
+    def stop_ours(self):
+        self.pid = None
+        self.proc = None
+
+
+# ---------------------------------------------------------------------------
+# Engine
+# ---------------------------------------------------------------------------
+
+# Порядок важен: проверяется первое вхождение подстроки.
+SIM_QUALITY = {
+    "v3_hybrid": 0.99,
+    "tryapochka_v3_optimized": 0.96,
+    "tryapochka_v3": 0.98,
+    "tryapochka_v2": 0.55,
+    "tryapochka": 0.45,
+    "hostfakesplit_multi_syndata": 0.70,
+    "hostfakesplit": 0.93,
+    "v3_2": 0.88,
+    "multisplit_sni": 0.84,
+    "fake_tls_auto_11": 0.78,
+    "multidisorder_complex": 0.74,
+    "ytdisbystro_3_4_v1": 0.66,
+    "v1": 0.62,
+    "multisplit_stun": 0.58,
+    "discord_urgent_sni": 0.52,
+    "v3_1": 0.46,
+    "v2": 0.40,
+}
+
+# Пресеты официального Flowseal 1.10.3, адаптированные под профили ZapretGUI
+# (лежат в presets/winws2_builtin как «general ... 1.10.3 (game filter).txt»).
+FLOWSEAL_ORDER = [
+    "general", "ALT1", "ALT2", "ALT3", "ALT4", "ALT5", "ALT6", "ALT7", "ALT8",
+    "ALT9", "ALT10", "ALT11", "ALT12", "ALT13", "EXP",
+    "FAKE TLS AUTO", "FAKE TLS AUTO ALT", "FAKE TLS AUTO ALT2", "FAKE TLS AUTO ALT3",
+    "SIMPLE FAKE", "SIMPLE FAKE ALT", "SIMPLE FAKE ALT2",
+]
+FLOWSEAL_SIM_QUALITY = {
+    "general": 0.92, "alt1": 0.86, "alt2": 0.83, "alt3": 0.88, "alt4": 0.80,
+    "alt5": 0.76, "alt6": 0.72, "alt7": 0.79, "alt8": 0.85, "alt9": 0.74,
+    "alt10": 0.81, "alt11": 0.87, "alt12": 0.77, "alt13": 0.89, "exp": 0.75,
+    "fake tls auto": 0.82, "fake tls auto alt": 0.91, "fake tls auto alt2": 0.84,
+    "fake tls auto alt3": 0.86, "simple fake": 0.71, "simple fake alt": 0.78,
+    "simple fake alt2": 0.76,
+}
+_FLOWSEAL_DESC_RE = re.compile(r"^Flowseal\s+1\.10\.3\s+(.+?),\s*adapted", re.I)
+_FLOWSEAL_ORDER_IDX = {name.lower(): i for i, name in enumerate(FLOWSEAL_ORDER)}
+
+# Flowseal 2.0.0: 24 .bat-пресета из официального релиза, со своим рантаймом
+# (flowseal2\\bin\\winws2.exe, flowseal2\\lua, flowseal2\\lists). .bat разбирается
+# на аргументы winws2 при запуске (parse_flowseal2_bat).
+FLOWSEAL2_ORDER = [
+    "general", "ALT", "ALT2", "ALT3", "ALT4", "ALT5", "ALT6", "ALT7", "ALT8", "ALT9",
+    "ALT10", "ALT11", "ALT12", "ALT13", "ALT14", "EXP",
+    "FAKE TLS AUTO", "FAKE TLS AUTO ALT", "FAKE TLS AUTO ALT2", "FAKE TLS AUTO ALT3", "FAKE TLS AUTO ALT4",
+    "SIMPLE FAKE", "SIMPLE FAKE ALT", "SIMPLE FAKE ALT2",
+]
+FLOWSEAL2_SIM_QUALITY = {
+    "general": 0.94, "alt": 0.90, "alt2": 0.86, "alt3": 0.89, "alt4": 0.83, "alt5": 0.78,
+    "alt6": 0.74, "alt7": 0.81, "alt8": 0.87, "alt9": 0.76, "alt10": 0.82, "alt11": 0.88,
+    "alt12": 0.79, "alt13": 0.90, "alt14": 0.85, "exp": 0.77,
+    "fake tls auto": 0.84, "fake tls auto alt": 0.91, "fake tls auto alt2": 0.85,
+    "fake tls auto alt3": 0.87, "fake tls auto alt4": 0.82,
+    "simple fake": 0.73, "simple fake alt": 0.80, "simple fake alt2": 0.78,
+}
+_FLOWSEAL2_ORDER_IDX = {name.lower(): i for i, name in enumerate(FLOWSEAL2_ORDER)}
+_FLOWSEAL2_STEM_RE = re.compile(r"^general(?:\s*\((.+)\))?$", re.I)
+
+
+def _flowseal2_name(bat: Path) -> str | None:
+    m = _FLOWSEAL2_STEM_RE.match(bat.stem.strip())
+    if not m:
+        return None
+    return (m.group(1) or "general").strip()
+
+
+class Engine:
+    def __init__(self, zapret_dir: Path = DEFAULT_ZAPRET_DIR, simulate: bool = False):
+        self.zapret_dir = Path(zapret_dir)
+        self.simulate = simulate
+        self.admin = is_user_admin()
+        self.allow_control = bool(simulate or self.admin)
+        self.lock = threading.RLock()
+        self._stop = threading.Event()
+        self._cancel_tuning = threading.Event()
+        self._diag_lock = threading.Lock()
+        self._prober = Prober()
+        self._tuning_thread = None
+        self._monitor_thread = None
+        self._diagnostic_thread = None
+
+        self.winws = FakeWinws(self.zapret_dir) if simulate else RealWinws(self.zapret_dir)
+        self._tg_start_lock = threading.Lock()
+        self._tg_retry_at = 0.0
+        from autostart import AutostartManager
+        from dns_manager import DnsManager
+        from tgproxy import TgProxyManager
+        from warp import WarpManager
+        self.dns = DnsManager(self.zapret_dir, DATA_DIR, log_cb=self.add_log, simulate=simulate)
+        self.tgproxy = TgProxyManager(DATA_DIR, log_cb=self.add_log, simulate=simulate)
+        self.autostart = AutostartManager(log_cb=self.add_log, simulate=simulate)
+        self.warp = WarpManager(DATA_DIR, log_cb=self.add_log, simulate=simulate,
+                                app_dir=APP_DIR, resource_dir=RESOURCE_DIR)
+        self.last_update = None
+        self.candidates = self._discover_candidates()
+        self.state = self._initial_state()
+        self._load_persisted()
+        # per-host оркестратор: правила для конкретных доменов/IP + поток подбора под хост
+        self.orch_hosts: dict = {}
+        self._orch_hosts_path = DATA_DIR / "orchestrator.json"
+        self._load_orch_hosts()
+        self._host_lock = threading.Lock()
+        self._host_running = False
+        self._host_cancel = threading.Event()
+        self._host_status = {"running": False, "host": "", "stage": "", "index": 0, "total": 0,
+                             "current": "", "results": []}
+        self._host_thread = None
+        self._host_touched = False
+        if not self.candidates and not simulate:
+            # на всякий случай: если ничего не нашли — всё равно покажем предупреждение
+            pass
+
+    # ---------- candidates ----------
+    @staticmethod
+    def _preset_head(f: Path) -> tuple:
+        """(имя из «# Preset:», описание из «# Description:») — только по первым строкам."""
+        preset_name, desc = "", ""
+        try:
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        except Exception:
+            return preset_name, desc
+        for line in lines[:12]:
+            if line.startswith("# Preset:") and not preset_name:
+                preset_name = line[len("# Preset:"):].strip()
+            elif line.startswith("# Description:") and not desc:
+                desc = line[len("# Description:"):].strip()
+        return preset_name, desc
+
+    def _discover_candidates(self) -> list:
+        out = []
+        seen = set()
+
+        def add(f: Path, src: str, group: int, prio: int, order: int = 0, display: str = "",
+                sim_quality=None, cid_prefix: str = "", extra: dict | None = None):
+            stem = f.stem
+            base_name = stem
+            if base_name.startswith("ALL TCP & UDP "):
+                base_name = base_name[len("ALL TCP & UDP "):]
+            cid = "".join(ch.lower() if ch.isalnum() else "_" for ch in base_name)
+            cid = "_".join(x for x in cid.split("_") if x)
+            cid = cid_prefix + cid
+            if cid in seen:
+                return
+            seen.add(cid)
+            preset_name, desc = self._preset_head(f)
+            shown = display or base_name
+            if not display:
+                dn = preset_name
+                if dn.startswith("ALL TCP & UDP "):
+                    dn = dn[len("ALL TCP & UDP "):]
+                if dn:
+                    shown = dn
+            item = {
+                "id": cid, "name": shown, "preset": str(f),
+                "source": src, "prio": prio, "group": group, "order": order,
+                "sim_quality": sim_quality, "exists": f.is_file(),
+            }
+            if extra:
+                item.update(extra)
+            out.append(item)
+
+        # 1) свои пресеты (в сборке — рядом с exe и внутри exe)
+        custom_dirs = [PRESETS_DIR]
+        ext_presets = APP_DIR / "presets"
+        if ext_presets != PRESETS_DIR:
+            custom_dirs.append(ext_presets)
+        for cdir in custom_dirs:
+            if cdir.is_dir():
+                for f in sorted(cdir.glob("*.txt")):
+                    add(f, "custom", group=0, prio=0)
+        # 2) ваши by tryapochka из presets\winws2
+        user_dir = self.zapret_dir / "presets" / "winws2"
+        if user_dir.is_dir():
+            for f in sorted(user_dir.glob("by tryapochka*.txt")):
+                fl = f.name.lower()
+                prio = 1 if "optimized" in fl else 2 if "v3" in fl else 3
+                add(f, "user", group=1, prio=prio)
+        # 3) Flowseal 2.0.0 (.bat-пресеты из flowseal2\presets)
+        fs2 = flowseal2_dir()
+        if fs2 is not None:
+            pdir = fs2 / "presets"
+            for f in sorted(pdir.glob("*.bat")):
+                base = _flowseal2_name(f)
+                if not base:
+                    continue
+                key = base.lower()
+                order = _FLOWSEAL2_ORDER_IDX.get(key, 50)
+                add(f, "flowseal2", group=2, prio=4, order=order,
+                    display=f"Flowseal 2.0.0 · {base}",
+                    sim_quality=FLOWSEAL2_SIM_QUALITY.get(key, 0.75),
+                    cid_prefix="flowseal2_", extra={"kind": "flowseal2"})
+        builtin = self.zapret_dir / "presets" / "winws2_builtin"
+        if builtin.is_dir():
+            # 4) официальные пресеты Flowseal 1.10.3 (адаптированные под ZapretGUI)
+            for f in sorted(builtin.glob("general*1.10.3*.txt")):
+                preset_name, desc = self._preset_head(f)
+                m = _FLOWSEAL_DESC_RE.match(desc)
+                if not m:
+                    continue
+                base = m.group(1).strip()  # например «ALT1», «FAKE TLS AUTO ALT2» или «general»
+                key = base.lower()
+                short = key[len("general "):] if key.startswith("general ") else key
+                order = _FLOWSEAL_ORDER_IDX.get(key, 50)
+                display = f"Flowseal · {base} (1.10.3)"
+                add(f, "flowseal", group=3, prio=4, order=order, display=display,
+                    sim_quality=FLOWSEAL_SIM_QUALITY.get(short, 0.65), cid_prefix="flowseal_")
+            # 5) универсальные встроенные ALL TCP & UDP *
+            for f in sorted(builtin.glob("ALL TCP*.txt")):
+                add(f, "builtin", group=4, prio=5)
+        # свои — в начало (v3-hybrid первым), затем ваши, Flowseal 2.0.0, Flowseal 1.10.3, встроенные
+        out.sort(key=lambda c: (c.get("group", 4), c.get("prio", 5), c.get("order", 0), c["name"].lower()))
+        return out
+
+    def _cand(self, cid):
+        for c in self.candidates:
+            if c["id"] == cid:
+                return c
+        return None
+
+    # ---------- state ----------
+    def _initial_state(self):
+        return {
+            "meta": {"version": APP_VERSION, "app_dir": str(APP_DIR), "data_dir": str(DATA_DIR),
+                     "zapret_dir": str(self.zapret_dir), "simulate": self.simulate, "frozen": FROZEN},
+            "status": {"admin": self.admin, "can_control": self.allow_control,
+                       "official_gui_running": False, "winws2_running": False,
+                       "winws2_pid": None, "active_id": None, "mode": "idle"},
+            "settings": {"monitor_enabled": True, "monitor_interval": 45,
+                         "auto_retune": True, "auto_apply_on_start": True,
+                         "engine_mode": "winws2"},
+            "candidates": [{"id": c["id"], "name": c["display_name"] if "display_name" in c else c["name"],
+                            "preset": str(Path(c["preset"]).name) if c["preset"] else c["name"],
+                            "source": c["source"]} for c in self.candidates],
+            "tuning": {"running": False, "reason": "", "started_at": None, "finished_at": None,
+                       "current_index": 0, "total": len(self.candidates), "current_name": "",
+                       "results": [], "best_id": None, "cancelled": False},
+            "monitor": {"health": 0, "baseline": 0, "score": 0, "last_check": None,
+                        "next_check": None, "consecutive_bad": 0, "cooldown_until": 0,
+                        "probes": [], "history": [], "degraded_reason": "",
+                        "last_result": {}, "checks": 0, "retunes": 0},
+            "diagnostics": {"running": False, "at": None, "probes": [], "summary": None},
+            "orchestrator": {"active": False, "mode": "winws2", "pool": [], "pos": 0, "switches": 0,
+                             "retunes": 0, "locked": False, "candidate": "", "journal": []},
+            "log": [],
+        }
+
+    def _load_persisted(self):
+        if not STATE_FILE.is_file():
+            return
+        try:
+            data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        with self.lock:
+            for k in ("settings",):
+                if isinstance(data.get(k), dict):
+                    self.state[k].update({kk: data[k][kk] for kk in self.state[k] if kk in data[k]})
+            active = data.get("active_id")
+            if active and self._cand(active):
+                self.state["status"]["active_id"] = active
+            if isinstance(data.get("tuning_results"), list):
+                self.state["tuning"]["results"] = data["tuning_results"]
+                self.state["tuning"]["best_id"] = data.get("best_id")
+            mon = data.get("monitor")
+            if isinstance(mon, dict):
+                for k in ("baseline", "score", "health", "history", "checks", "retunes",
+                          "probes", "last_result", "last_check"):
+                    if k in mon:
+                        self.state["monitor"][k] = mon[k]
+            orch = data.get("orchestrator")
+            if isinstance(orch, dict):
+                for k in ("pool", "pos", "switches", "retunes", "locked", "candidate", "journal"):
+                    if k in orch:
+                        self.state["orchestrator"][k] = orch[k]
+        # движок из настроек
+        with self.lock:
+            mode = self.state["settings"].get("engine_mode") or "winws2"
+            self.state["orchestrator"]["mode"] = mode
+            self.state["orchestrator"]["active"] = (mode == "orchestrator")
+
+    def _persist(self):
+        with self.lock:
+            orch = self.state["orchestrator"]
+            data = {
+                "settings": self.state["settings"],
+                "active_id": self.state["status"]["active_id"],
+                # пробы не сохраняем: они нужны только в текущем снапшоте и сильно раздувают файл
+                "tuning_results": [{k: v for k, v in r.items() if k != "probes"}
+                                   for r in self.state["tuning"]["results"]],
+                "best_id": self.state["tuning"]["best_id"],
+                "monitor": {k: self.state["monitor"].get(k) for k in
+                            ("baseline", "score", "health", "history", "checks", "retunes",
+                             "probes", "last_result", "last_check")},
+                "orchestrator": {k: orch.get(k) for k in
+                                 ("pool", "pos", "switches", "retunes", "locked", "candidate", "journal")},
+            }
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = STATE_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, STATE_FILE)
+        except Exception:
+            pass
+
+    def add_log(self, level: str, msg: str):
+        entry = {"t": time.time(), "level": level, "msg": msg}
+        with self.lock:
+            self.state["log"].append(entry)
+            if len(self.state["log"]) > 500:
+                del self.state["log"][:len(self.state["log"]) - 500]
+        try:
+            print(f"[{time.strftime('%H:%M:%S')}] [{level}] {msg}", flush=True)
+        except Exception:
+            pass
+
+    # ---------- snapshot ----------
+    def snapshot(self) -> dict:
+        with self.lock:
+            snap = copy.deepcopy(self.state)
+            for r in snap["tuning"].get("results") or []:
+                r.pop("probes", None)  # не гоним мегабайты проб в UI на каждый опрос
+        snap["meta"]["admin"] = self.admin
+        snap["status"]["admin"] = self.admin
+        snap["status"]["can_control"] = self.allow_control
+        if self.simulate:
+            snap["status"]["winws2_running"] = self.winws.is_running()
+            snap["status"]["winws2_pid"] = self.winws.pid
+            snap["status"]["official_gui_running"] = False
+        else:
+            try:
+                snap["status"]["official_gui_running"] = self.winws.official_gui_running()
+                snap["status"]["winws2_running"] = self.winws.is_running()
+                snap["status"]["winws2_pid"] = self.winws.pid
+            except Exception:
+                pass
+        try:
+            snap["dns"] = self.dns.snapshot()
+        except Exception as e:
+            snap["dns"] = {"error": str(e)}
+        try:
+            snap["tgproxy"] = self.tgproxy.snapshot()
+        except Exception as e:
+            snap["tgproxy"] = {"error": str(e)}
+        try:
+            snap["autostart"] = self.autostart.status()
+        except Exception as e:
+            snap["autostart"] = {"supported": False, "exists": False, "error": str(e), "task": ""}
+        try:
+            snap["warp"] = self.warp.snapshot()
+        except Exception as e:
+            snap["warp"] = {"error": str(e)}
+        try:
+            import updater as _upd
+            repo = _upd.GITHUB_REPO
+        except Exception:
+            repo = ""
+        snap["update"] = {"current": APP_VERSION, "repo": repo, "last": self.last_update}
+        # per-host оркестратор: правила для хостов + статус текущего подбора
+        base_cand = self._orch_base_cand()
+        base_fam = self._orch_family(base_cand) if base_cand else None
+        hosts = []
+        try:
+            with self.lock:
+                items = list(self.orch_hosts.values())
+            for o in sorted(items, key=lambda x: str(x.get("host"))):
+                hosts.append({
+                    "host": o.get("host"), "port": o.get("port", 443), "ips": o.get("ips") or [],
+                    "is_ip": bool(o.get("is_ip")), "family": o.get("family"),
+                    "strategy_id": o.get("strategy_id"), "strategy_name": o.get("strategy_name"),
+                    "mode": o.get("mode", "override"), "ttfb": o.get("ttfb"), "base_ttfb": o.get("base_ttfb"),
+                    "status": o.get("status", "ok"), "fails": o.get("fails", 0),
+                    "checked_at": o.get("checked_at"), "added_at": o.get("added_at"),
+                    "active": bool((o.get("flows") or o.get("mode") == "base") and o.get("family") == base_fam),
+                    "rules": [{"proto": f.get("proto"), "pass": bool(f.get("implicit_pass")),
+                               "action": " ".join(f.get("action") or [])[:200]} for f in (o.get("flows") or [])],
+                })
+        except Exception:
+            pass
+        snap["orchestrator"]["hosts"] = hosts
+        try:
+            with self._host_lock:
+                snap["orchestrator"]["host_tuning"] = copy.deepcopy(self._host_status)
+        except Exception:
+            snap["orchestrator"]["host_tuning"] = {"running": False}
+        # собственная нагрузка (для панели «Производительность»)
+        try:
+            import psutil as _ps
+            _p = _ps.Process()
+            _mi = _p.memory_info()
+            snap["perf"] = {
+                "rss_mb": round(_mi.rss / 1048576.0, 1),
+                "private_mb": round(getattr(_mi, "private", _mi.rss) / 1048576.0, 1),
+                "proc_cpu": round(_p.cpu_percent(interval=None), 1),
+                "sys_cpu": round(_ps.cpu_percent(interval=None), 1),
+                "threads": _p.num_threads(),
+            }
+        except Exception:
+            snap["perf"] = None
+        snap["now"] = time.time()
+        return snap
+
+    # ---------- lifecycle ----------
+    def _default_start_candidate(self):
+        for cid in ("v3_hybrid",):
+            if self._cand(cid):
+                return cid
+        return self.candidates[0]["id"] if self.candidates else None
+
+    def start(self):
+        if not self.allow_control:
+            self.add_log("warn", "Приложение запущено без прав администратора: управление winws2 и автоподбор недоступны. Доступна только диагностика текущей сети.")
+        else:
+            self.add_log("info", f"ZapTune {APP_VERSION} запущен ({'симуляция' if self.simulate else 'боевой режим'}, "
+                                 f"движок: {'Оркестратор' if self.state['settings'].get('engine_mode') == 'orchestrator' else 'winws2'})")
+            with self.lock:
+                auto = bool(self.state["settings"].get("auto_apply_on_start", True))
+                active = self.state["status"]["active_id"]
+            if auto:
+                target = active if (active and self._cand(active)) else self._default_start_candidate()
+                if target:
+                    if not self.simulate and self.winws.is_running() and active == target:
+                        self.add_log("info", "Автозапуск запрета: winws2 уже активен с этой стратегией")
+                    else:
+                        threading.Thread(target=self._startup_apply, args=(target,), daemon=True).start()
+        self._monitor_thread = threading.Thread(target=self._monitor_loop, daemon=True)
+        self._monitor_thread.start()
+        threading.Thread(target=self._startup_extras, daemon=True).start()
+        self._persist()
+
+    def _startup_extras(self):
+        """Автозапуск Telegram-прокси, DNS и WARP (если включены в их настройках)."""
+        time.sleep(0.6)
+        try:
+            self._maybe_start_tgproxy("auto")
+        except Exception as e:
+            self.add_log("warn", f"Автозапуск Telegram-прокси не удался: {e}")
+        try:
+            if self.dns.config.get("auto_apply"):
+                self.dns.ensure_applied()
+        except Exception as e:
+            self.add_log("warn", f"Автоприменение DNS не удалось: {e}")
+        try:
+            self.warp.ensure_started()
+        except Exception as e:
+            self.add_log("warn", f"Автозапуск WARP split tunneling не удался: {e}")
+
+    def _startup_apply(self, cid):
+        cand = self._cand(cid)
+        self.add_log("info", f"Автозапуск запрета: применяю «{cand['name'] if cand else cid}»…")
+        ok, err = self.apply_candidate(cid, reason="startup")
+        if not ok:
+            self.add_log("err", f"Не удалось применить стратегию при запуске: {err}")
+
+    def _maybe_start_tgproxy(self, reason: str = "auto"):
+        """Один потокобезопасный запуск прокси (если включён автозапуск и он не работает)."""
+        if self.simulate:
+            return
+        tg = self.tgproxy
+        try:
+            if not tg.cfg.get("auto_start") or tg.running or tg.starting:
+                return
+            # официальный Zapret GUI держит порт 1353 своим прокси — поднимем свой, когда он закроется
+            if self.winws.official_gui_running():
+                return
+        except Exception:
+            return
+        if not self._tg_start_lock.acquire(blocking=False):
+            return
+        try:
+            if tg.cfg.get("auto_start") and not tg.running and not tg.starting and not self.winws.official_gui_running():
+                tg.start(reason=reason)
+        finally:
+            self._tg_start_lock.release()
+
+    def shutdown(self):
+        self._stop.set()
+        self._cancel_tuning.set()
+        try:
+            self._host_cancel.set()
+        except Exception:
+            pass
+        try:
+            self.winws.stop_ours()
+        except Exception:
+            pass
+        try:
+            if self.tgproxy.running or self.tgproxy.starting:
+                self.tgproxy.stop()
+        except Exception:
+            pass
+        try:
+            self.warp.shutdown()
+        except Exception:
+            pass
+        try:
+            # Шифрованный DNS не переживёт остановку dnscrypt-proxy — возвращаем прежние DNS,
+            # чтобы не оставить систему без разрешения имён.
+            if not self.simulate and self.dns.dnscrypt_proc is not None:
+                self.add_log("info", "DNS: шифрованный режим остановлен вместе с ZapTune — восстанавливаю прежние DNS")
+                self.dns.restore_dns()
+        except Exception:
+            pass
+        self._persist()
+
+    # ---------- tuning ----------
+    def start_tuning(self, reason="manual"):
+        with self.lock:
+            if not self.allow_control:
+                return False, "Нужны права администратора"
+            if self.state["tuning"]["running"]:
+                return False, "Подбор уже идёт"
+            if getattr(self, "_host_running", False):
+                return False, "Идёт подбор для хоста — дождитесь завершения"
+            if not self.candidates:
+                return False, "Нет доступных пресетов-кандидатов"
+            self._cancel_tuning.clear()
+            self.state["tuning"] = {
+                "running": True, "reason": reason, "started_at": time.time(),
+                "finished_at": None, "current_index": 0, "total": len(self.candidates),
+                "current_name": "", "results": [], "best_id": None, "cancelled": False,
+            }
+            self.state["status"]["mode"] = "tuning"
+            if reason == "auto":
+                self.state["monitor"]["retunes"] += 1
+                self.state["monitor"]["cooldown_until"] = time.time() + 300
+        self.add_log("info", "Запуск автоподбора стратегий" + (" (фоновый переподбор из-за деградации)" if reason == "auto" else ""))
+        if not self.simulate:
+            if self.winws.official_gui_running():
+                self.winws.kill_official()
+                self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+            self.winws.kill_winws()
+        self._tuning_thread = threading.Thread(target=self._tuning_worker, args=(reason,), daemon=True)
+        self._tuning_thread.start()
+        return True, ""
+
+    def stop_tuning(self):
+        with self.lock:
+            if not self.state["tuning"]["running"]:
+                return False, "Подбор не запущен"
+            self.state["tuning"]["cancelled"] = True
+        self._cancel_tuning.set()
+        self.add_log("warn", "Остановка подбора по запросу пользователя")
+        return True, ""
+
+    def _publish_results(self, results):
+        with self.lock:
+            self.state["tuning"]["results"] = copy.deepcopy(results)
+            self.state["tuning"]["total"] = len(results)
+
+    def _simulate_probes(self, cand):
+        q = cand.get("sim_quality")
+        if q is None:
+            q = 0.5
+            for k, v in SIM_QUALITY.items():
+                if k in cand["id"]:
+                    q = v
+                    break
+        rng = random.Random(hash(cand["id"]) & 0xFFFFFF)
+        res = []
+        for spec in FULL_PROBES:
+            if spec["type"] == "stun":
+                base_rtt = rng.uniform(22, 45) + (1 - q) * 900
+                loss = 0.0 if q > 0.72 else (q > 0.55 and 0.34 or 0.67)
+                replies = max(0, int(round(3 * (1 - loss))))
+                if spec["id"] == "stun_sipnet":
+                    base_rtt += rng.uniform(4, 16)
+                r = {"id": spec["id"], "name": spec["name"], "type": "stun",
+                     "category": "voice", "critical": spec["critical"], "weight": spec["weight"],
+                     "host": spec["host"], "port": spec["port"],
+                     "ok": replies >= 2, "rtt_ms": round(base_rtt, 1) if replies else None,
+                     "loss": round(1 - replies / 3.0, 3), "replies": replies, "tries": 3,
+                     "error": "" if replies >= 2 else "нет ответа STUN"}
+                res.append(r)
+            else:
+                okp = q if spec["category"] == "blocked" else min(1.0, q + 0.25)
+                ok = rng.random() <= okp
+                ttfb = round(rng.uniform(120, 420) + (1 - q) * rng.uniform(200, 900), 1)
+                r = {"id": spec["id"], "name": spec["name"], "type": "tcp",
+                     "category": spec["category"], "critical": spec["critical"],
+                     "weight": spec["weight"], "url": spec["url"], "host": urlsplit(spec["url"]).hostname,
+                     "ok": ok, "status": 200 if ok else 0,
+                     "ttfb_ms": ttfb if ok else None, "tls_ms": round(rng.uniform(25, 90), 1) if ok else None,
+                     "conn_ms": round(rng.uniform(20, 80), 1) if ok else None,
+                     "total_ms": ttfb if ok else 5000.0,
+                     "speed_kbps": round(rng.uniform(40, 400), 1) if ok else None,
+                     "error": "" if ok else "TimeoutError: simulated"}
+                res.append(r)
+        return res
+
+    def _tuning_worker(self, reason):
+        cands = list(self.candidates)
+        results = [{
+            "id": c["id"], "name": c["name"], "preset": str(Path(c["preset"]).name) if c["preset"] else c["name"],
+            "source": c["source"], "status": "pending", "score": None, "rank": None,
+            "metrics": {}, "probes": [], "error": "",
+        } for c in cands]
+        self._publish_results(results)
+        best = None
+        try:
+            for idx, cand in enumerate(cands):
+                if self._cancel_tuning.is_set():
+                    break
+                with self.lock:
+                    self.state["tuning"]["current_index"] = idx
+                    self.state["tuning"]["current_name"] = cand["name"]
+                    results[idx]["status"] = "running"
+                    self._publish_results(results)
+                entry = results[idx]
+                try:
+                    if self.simulate:
+                        time.sleep(0.15 + 0.025 * len(FULL_PROBES))
+                        probes = self._simulate_probes(cand)
+                        sc = score_results(probes)
+                        entry.update({"status": "done", "score": sc["score"], "rank": sc["rank"],
+                                      "metrics": sc, "probes": probes})
+                    else:
+                        preset = Path(cand["preset"])
+                        if not preset.is_file():
+                            raise RuntimeError(f"нет файла пресета: {preset}")
+                        ok, err = self.winws.start(preset, cand["id"], cand)
+                        if not ok:
+                            entry.update({"status": "invalid", "error": err[:300]})
+                            self.add_log("err", f"Кандидат «{cand['name']}» не запустился: {err[:160]}")
+                        else:
+                            probes = run_suite(FULL_PROBES, self._prober)
+                            if self._cancel_tuning.is_set():
+                                self.winws.stop_ours()
+                                entry.update({"status": "pending"})
+                                break
+                            self.winws.stop_ours()
+                            sc = score_results(probes)
+                            entry.update({"status": "done", "score": sc["score"], "rank": sc["rank"],
+                                          "metrics": sc, "probes": probes})
+                            self.add_log("info",
+                                         f"«{cand['name']}»: оценка {sc['score']}, провалов {sc['crit_fail']} крит./{sc['normal_fail']} обычн., голос {sc['voice_rtt'] or '—'} мс")
+                except Exception as e:
+                    entry.update({"status": "invalid", "error": str(e)[:300]})
+                    self.add_log("err", f"Ошибка теста «{cand['name']}»: {e}")
+                    if not self.simulate:
+                        try:
+                            self.winws.stop_ours()
+                        except Exception:
+                            pass
+                self._publish_results(results)
+                if self._cancel_tuning.is_set():
+                    break
+
+            cancelled = self._cancel_tuning.is_set()
+            valid = [r for r in results if r["status"] == "done" and r.get("score") is not None]
+            if valid and not cancelled:
+                best = max(valid, key=lambda r: (r["rank"], r["score"]))
+        finally:
+            cancelled = self._cancel_tuning.is_set()
+            with self.lock:
+                self.state["tuning"]["running"] = False
+                self.state["tuning"]["finished_at"] = time.time()
+                self.state["tuning"]["cancelled"] = cancelled
+                self.state["tuning"]["results"] = copy.deepcopy(results)
+                self.state["tuning"]["best_id"] = best["id"] if best else None
+                if not cancelled:
+                    self.state["status"]["mode"] = "idle"
+            if cancelled:
+                self.add_log("warn", "Подбор отменён")
+                if self.state["status"]["active_id"]:
+                    # вернём прежнюю активную стратегию
+                    ok, err = self.apply_candidate(self.state["status"]["active_id"], reason="cancel")
+                    if not ok:
+                        self.add_log("err", f"Не удалось вернуть активную стратегию: {err}")
+            elif best:
+                self.add_log("ok", f"Лучшая стратегия: «{best['name']}» (оценка {best['score']})")
+                ok, err = self.apply_candidate(best["id"], reason="tune", baseline=best["score"])
+                if not ok:
+                    self.add_log("err", f"Не удалось применить лучшую стратегию: {err}")
+            else:
+                self.add_log("err", "Ни одна стратегия не прошла тестирование")
+            self._persist()
+
+    # ---------- orchestrator (собственный движок ZapTune) ----------
+    def _orch_journal(self, ev: str, **kw):
+        entry = {"t": time.time(), "ev": ev}
+        entry.update(kw)
+        orch = self.state["orchestrator"]
+        orch["journal"].append(entry)
+        if len(orch["journal"]) > 150:
+            del orch["journal"][:len(orch["journal"]) - 150]
+
+    def _orch_build_pool(self, active_id=None, limit=5):
+        """Пул стратегий: активная, затем лучшие по результатам подбора, затем по порядку кандидатов."""
+        with self.lock:
+            done = [r for r in self.state["tuning"]["results"]
+                    if r.get("status") == "done" and r.get("score") is not None]
+            done.sort(key=lambda r: (-(r.get("rank") if r.get("rank") is not None else -999.0), -float(r.get("score") or 0)))
+            pool, seen = [], set()
+
+            def push(cid, score, source):
+                if cid and cid not in seen and self._cand(cid):
+                    seen.add(cid)
+                    pool.append({"id": cid, "score": float(score) if score is not None else None, "source": source})
+
+            if active_id:
+                sc = next((r.get("score") for r in done if r["id"] == active_id), None)
+                push(active_id, sc, "active")
+            for r in done:
+                push(r["id"], r.get("score"), "tuning")
+            for c in self.candidates:
+                push(c["id"], None, "order")
+            pool = pool[:max(2, int(limit))]
+            orch = self.state["orchestrator"]
+            orch["pool"] = pool
+            orch["pos"] = 0
+            return pool
+
+    def _orch_on_apply(self, cid, reason, baseline=None):
+        """Вызывается из apply_candidate: обновляет состояние оркестратора."""
+        orch = self.state["orchestrator"]
+        mode = self.state["settings"].get("engine_mode") or "winws2"
+        orch["mode"] = mode
+        orch["candidate"] = cid or ""
+        if mode != "orchestrator":
+            orch["active"] = False
+            return
+        orch["active"] = True
+        cand = self._cand(cid) if cid else None
+        pool_ids = [p["id"] for p in orch.get("pool") or []]
+        keep = reason == "orchestrator" and cid in pool_ids
+        if not keep:
+            self._orch_build_pool(active_id=cid)
+            self._orch_journal("pool", items=[p["id"] for p in orch["pool"]], active=cid, reason=reason)
+        else:
+            orch["pos"] = pool_ids.index(cid)
+        orch["locked"] = False
+        if reason != "orchestrator":  # при переключении событие "switch" пишет _orch_try_switch
+            self._orch_journal("active", id=cid, name=cand["name"] if cand else cid, reason=reason, score=baseline)
+
+    def _orch_try_switch(self, bad_reasons) -> bool:
+        """Переключение на следующую стратегию из пула. False — пул исчерпан."""
+        with self.lock:
+            orch = self.state["orchestrator"]
+            cur = self.state["status"]["active_id"]
+            pool = orch.get("pool") or []
+            if not pool or all(p["id"] != cur for p in pool):
+                pool = self._orch_build_pool(active_id=cur)
+            ids = [p["id"] for p in pool]
+            start_idx = (ids.index(cur) + 1) if cur in ids else 0
+            reason = "; ".join(bad_reasons)[:160]
+            for i in range(start_idx, len(pool)):
+                p = pool[i]
+                if p["id"] == cur:
+                    continue
+                cand = self._cand(p["id"])
+                if not cand:
+                    continue
+                ok, err = self.apply_candidate(p["id"], reason="orchestrator", baseline=p.get("score"))
+                if ok:
+                    with self.lock:
+                        orch["pos"] = i
+                        orch["switches"] += 1
+                        self._orch_journal("switch", frm=cur, to=p["id"], to_name=cand["name"],
+                                           reason=reason, score=p.get("score"), pos=i)
+                    self.add_log("ok", f"Оркестратор: переключаюсь на запасную стратегию «{cand['name']}» ({i + 1}/{len(pool)})")
+                    return True
+                self.add_log("err", f"Оркестратор: не удалось применить «{cand['name']}»: {err[:140]}")
+            return False
+
+    def set_engine_mode(self, mode: str):
+        if mode not in ("winws2", "orchestrator"):
+            return False, "Неизвестный движок"
+        with self.lock:
+            old = self.state["settings"].get("engine_mode")
+            self.state["settings"]["engine_mode"] = mode
+            orch = self.state["orchestrator"]
+            orch["mode"] = mode
+            if mode == "orchestrator":
+                orch["active"] = True
+                cid = self.state["status"]["active_id"]
+                self._orch_build_pool(active_id=cid)
+                self._orch_journal("enable", pool=[p["id"] for p in orch["pool"]])
+                self.add_log("ok", "Движок: включён Оркестратор ZapTune (пул стратегий: %d)" % len(orch["pool"]))
+            else:
+                orch["active"] = False
+                self._orch_journal("disable")
+                self.add_log("info", "Движок: winws2 (классический режим)")
+            if old != mode and self.state["settings"].get("monitor_enabled"):
+                self.state["monitor"]["next_check"] = time.time() + 1.5
+        self._persist()
+        return True, ""
+
+    def check_updates(self):
+        try:
+            import updater
+            res = updater.check_updates(APP_VERSION)
+        except Exception as e:  # noqa: BLE001
+            res = {"ok": False, "current": APP_VERSION, "latest": "", "available": False, "url": "",
+                   "message": f"Ошибка проверки обновлений: {e}"}
+        self.last_update = res
+        self.add_log("info", "Обновления: " + str(res.get("message") or ""))
+        return res
+
+    # ---------- per-host оркестратор ----------
+    def _load_orch_hosts(self):
+        try:
+            if self._orch_hosts_path.is_file():
+                data = json.loads(self._orch_hosts_path.read_text(encoding="utf-8"))
+                hosts = data.get("hosts") if isinstance(data, dict) else None
+                if isinstance(hosts, dict):
+                    self.orch_hosts = {k: v for k, v in hosts.items() if isinstance(v, dict) and v.get("host")}
+        except Exception:
+            self.orch_hosts = {}
+
+    def _save_orch_hosts(self):
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = self._orch_hosts_path.with_suffix(".tmp")
+            with self.lock:
+                data = {"version": 1, "updated": time.time(), "hosts": copy.deepcopy(self.orch_hosts)}
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, self._orch_hosts_path)
+        except Exception:
+            pass
+
+    def _orch_family(self, cand) -> str:
+        if cand and cand.get("kind") == "flowseal2":
+            return "flowseal2"
+        return "official"
+
+    def _orch_base_cand(self):
+        cid = self.state["status"].get("active_id")
+        return self._cand(cid) if cid else None
+
+    def _cand_args(self, cand) -> list:
+        if cand.get("kind") == "flowseal2":
+            fs2 = flowseal2_dir()
+            if fs2 is None:
+                raise RuntimeError("не найден рантайм Flowseal 2.0.0")
+            return parse_flowseal2_bat(Path(cand["preset"]), fs2_dir=fs2)
+        return orch.read_preset_args(Path(cand["preset"]))
+
+    def _orch_cwd(self, cand: Path) -> Path:
+        if cand.get("kind") == "flowseal2":
+            fs2 = flowseal2_dir()
+            return (fs2 / "bin") if fs2 else self.zapret_dir
+        return self.zapret_dir
+
+    def _active_overrides(self, base_cand=None) -> list:
+        """Активные per-host правила, совместимые с рантаймом базовой стратегии."""
+        with self.lock:
+            items = list(self.orch_hosts.values())
+        if base_cand is None:
+            base_cand = self._orch_base_cand()
+        if not base_cand:
+            return []
+        fam = self._orch_family(base_cand)
+        out = [copy.deepcopy(o) for o in items
+               if o.get("flows") and o.get("family") == fam]
+        out.sort(key=lambda o: float(o.get("added_at") or 0))
+        return out
+
+    def _host_probe_spec(self, host: str, port: int) -> dict:
+        isip = orch.is_ip(host)
+        hurl = f"[{host}]" if (isip and ":" in host) else host
+        url = f"https://{hurl}/" if port == 443 else f"https://{hurl}:{port}/"
+        return {"id": "host", "name": host, "type": "tcp", "url": url, "category": "blocked",
+                "critical": True, "weight": 1.0, "port": int(port), "read": 4096, "insecure": isip}
+
+    def _probe_host_once(self, host: str, port: int, attempts: int = 2, timeout: float = 4.0) -> dict:
+        if self.simulate:
+            bad = bool(self.state["settings"].get("_sim_degrade"))
+            ttfb = None if bad else round(120 + (abs(hash(host)) % 140), 1)
+            return {"n": attempts, "ok_count": 0 if bad else attempts, "best_ttfb": ttfb,
+                    "error": "симуляция сбоя" if bad else ""}
+        spec = self._host_probe_spec(host, port)
+        results = [self._prober.tcp(spec, timeout=timeout) for _ in range(max(1, attempts))]
+        oks = [r for r in results if r.get("ok")]
+        ttfb = min([r["ttfb_ms"] for r in oks if r.get("ttfb_ms") is not None], default=None)
+        err = "" if oks else (results[0].get("error") or "нет ответа")
+        return {"n": len(results), "ok_count": len(oks), "best_ttfb": ttfb, "error": err}
+
+    @staticmethod
+    def _host_meas_good(m: dict) -> bool:
+        n = int(m.get("n") or 2)
+        ok = int(m.get("ok_count") or 0)
+        ttfb = m.get("best_ttfb")
+        return ok >= n or (ok >= 1 and ttfb is not None and ttfb <= 650)
+
+    def _host_update(self, **kw):
+        with self._host_lock:
+            if self._host_status.get("running"):
+                self._host_status.update(kw)
+
+    def _host_finish(self, host: str, ok: bool, msg: str):
+        self._orch_journal("host_fail", host=host, reason=msg[:200])
+        self.add_log("warn" if ok else "err", f"Оркестратор: подбор для {host} — {msg}")
+
+    def _orch_host_candidates(self, base) -> list:
+        """Кандидаты для хоста: только из того же рантайма, что и базовая стратегия."""
+        fam = self._orch_family(base)
+        out = []
+        for c in self.candidates:
+            if c["id"] == base["id"]:
+                continue
+            if self._orch_family(c) != fam:
+                continue
+            out.append(c)
+        return out
+
+    def _build_host_override(self, base, cand, host: str, port: int, ips: list):
+        try:
+            spec, err = orch.make_override(
+                self._cand_args(base), self._cand_args(cand), host, ips, port,
+                base_cwd=self.zapret_dir, target_cwd=self._orch_cwd(cand),
+                target_id=cand["id"], target_name=cand["name"], family=self._orch_family(base))
+        except Exception as e:  # noqa: BLE001
+            return None, str(e)
+        return spec, err
+
+    def _store_host(self, host: str, spec: dict, cand, note: str = ""):
+        with self.lock:
+            self.orch_hosts[host] = spec
+        self._save_orch_hosts()
+        mode = spec.get("mode", "override")
+        self._orch_journal("host_done", host=host, strategy_id=(cand or {}).get("id", ""),
+                           strategy=(cand or {}).get("name", ""), ttfb=spec.get("ttfb"),
+                           base_ttfb=spec.get("base_ttfb"), mode=mode)
+        if mode == "base":
+            self.add_log("ok", f"Оркестратор: для {host} базовая стратегия уже работает — отдельное правило не нужно")
+        else:
+            self.add_log("ok", f"Оркестратор: для {host} подобрана «{(cand or {}).get('name', '?')}» "
+                               f"({spec.get('ttfb') or '—'} мс) — правило для хоста добавлено")
+
+    def _run_host_tuning(self, host: str, port: int, auto: bool = False):
+        base = self._orch_base_cand()
+        if not base:
+            self._host_finish(host, False, "нет активной базовой стратегии")
+            return
+        fam = self._orch_family(base)
+        cands = self._orch_host_candidates(base)
+        if not cands:
+            self._host_finish(host, False, "нет других стратегий того же рантайма")
+            return
+
+        # ---------- симуляция ----------
+        if self.simulate:
+            self._host_touched = True
+            ips = [host] if orch.is_ip(host) else ["203.0.113.20"]
+            for c in cands:
+                spec, err = self._build_host_override(base, c, host, port, ips)
+                if spec:
+                    spec.update({"ttfb": round(90 + (abs(hash(host + c["id"])) % 120), 1),
+                                 "base_ttfb": None, "auto": auto, "tests": [], "checked_at": time.time()})
+                    self._store_host(host, spec, c)
+                    return
+            self._host_finish(host, False, "не удалось собрать правило для хоста")
+            return
+
+        ips = orch.resolve_host(host)
+        if not ips and not orch.is_ip(host):
+            self._host_finish(host, False, f"не удалось разрешить домен {host} (проверьте DNS/имя)")
+            return
+        if orch.is_ip(host) and not ips:
+            ips = [host]
+        total = len(cands) + 1
+        base_args = self._cand_args(base)
+        base_ttfb = None
+        results = []
+
+        # 1) проверяем, не работает ли базовая стратегия для хоста сама (без per-host правил)
+        self._host_update(stage=f"Проверяю базовую стратегию «{base['name']}»…", index=0, total=total,
+                          current=base["name"], results=[])
+        self._host_touched = True
+        ok, err = self.winws.start(Path(base["preset"]), base["id"], base, overrides=None)
+        if ok and not self._host_cancel.is_set():
+            m = self._probe_host_once(host, port, attempts=2)
+            base_ttfb = m.get("best_ttfb")
+            if self._host_meas_good(m):
+                spec = {"host": host, "port": port, "ips": ips, "is_ip": orch.is_ip(host), "family": fam,
+                        "strategy_id": base["id"], "strategy_name": base["name"], "flows": [], "mode": "base",
+                        "extra_lua": [], "extra_blob": [], "ttfb": m.get("best_ttfb"), "base_ttfb": base_ttfb,
+                        "added_at": time.time(), "checked_at": time.time(), "status": "ok", "fails": 0,
+                        "cooldown_until": 0, "auto": auto, "tests": []}
+                self._store_host(host, spec, base, "base")
+                return
+
+        # 2) перебираем стратегии того же рантайма, пока одна не заработает для хоста
+        deadline = time.time() + 150.0
+        found = None
+        for idx, c in enumerate(cands):
+            if self._host_cancel.is_set() or time.time() > deadline:
+                break
+            self._host_update(stage="Проверяю стратегии для хоста…", index=idx + 1, total=total,
+                              current=c["name"], results=results[-12:])
+            self._host_touched = True
+            ok, err = self.winws.start(Path(c["preset"]), c["id"], c, overrides=None)
+            if not ok:
+                results.append({"id": c["id"], "name": c["name"], "ok": False, "ttfb": None,
+                                "error": (err or "не запустилась")[:120]})
+                continue
+            m = self._probe_host_once(host, port, attempts=2)
+            good = self._host_meas_good(m)
+            results.append({"id": c["id"], "name": c["name"], "ok": good, "ttfb": m.get("best_ttfb"),
+                            "ok_count": m.get("ok_count"), "error": m.get("error", "")})
+            if good:
+                spec, e = self._build_host_override(base, c, host, port, ips)
+                if spec:
+                    spec.update({"ttfb": m.get("best_ttfb"), "base_ttfb": base_ttfb, "auto": auto,
+                                 "tests": results[-12:], "checked_at": time.time()})
+                    found = (c, spec)
+                    break
+        self._host_update(results=results[-12:])
+        if self._host_cancel.is_set():
+            self._orch_journal("host_cancelled", host=host)
+            self.add_log("warn", f"Оркестратор: подбор для {host} отменён")
+            return
+        if found:
+            self._store_host(host, found[1], found[0])
+        else:
+            self._host_finish(host, False, "ни одна стратегия не подошла для хоста")
+
+    def _host_tuning_worker(self, host: str, port: int, auto: bool = False):
+        try:
+            got = self._diag_lock.acquire(timeout=12)
+            if not got:
+                self._host_finish(host, False, "мониторинг занят, повторите позже")
+                return
+            try:
+                self._run_host_tuning(host, port, auto)
+            finally:
+                self._diag_lock.release()
+        except Exception as e:  # noqa: BLE001
+            self._host_finish(host, False, f"ошибка: {e}")
+        finally:
+            with self._host_lock:
+                self._host_running = False
+                self._host_status = {"running": False, "host": host, "stage": "done", "index": 0, "total": 0,
+                                     "current": "", "results": self._host_status.get("results") or []}
+            if self._host_touched:
+                self._restore_active_after_host_tune()
+            self._persist()
+
+    def _restore_active_after_host_tune(self):
+        with self.lock:
+            cid = self.state["status"]["active_id"]
+            cand = self._cand(cid) if cid else None
+        if not cand:
+            return
+        ov = self._active_overrides(cand)
+        try:
+            ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand, overrides=ov or None)
+            if not ok:
+                self.add_log("err", f"Не удалось перезапустить «{cand['name']}» с per-host правилами: {err[:160]}")
+        except Exception as e:  # noqa: BLE001
+            self.add_log("err", f"Ошибка перезапуска стратегии после подбора для хоста: {e}")
+        with self.lock:
+            self.state["monitor"]["next_check"] = time.time() + 3.0
+            self.state["monitor"]["host_next"] = time.time() + 5.0
+        self._persist()
+
+    def orch_start_host_tune(self, raw_host: str, port: int = 443):
+        host = orch.normalize_host(raw_host)
+        if not orch.is_valid_host(host):
+            return False, "Укажите домен (например, rutracker.org) или IP-адрес"
+        try:
+            port = int(port or 443)
+        except Exception:
+            return False, "Некорректный порт"
+        if not (1 <= port <= 65535):
+            return False, "Некорректный порт"
+        if not self.allow_control:
+            return False, "Нужны права администратора"
+        with self.lock:
+            if self.state["tuning"]["running"]:
+                return False, "Сейчас идёт общий автоподбор — дождитесь завершения"
+            if not self._orch_base_cand():
+                return False, "Сначала примените базовую стратегию (автоподбор или вручную)"
+            with self._host_lock:
+                if self._host_running:
+                    return False, "Подбор для хоста уже выполняется"
+                self._host_running = True
+                self._host_cancel = threading.Event()
+                self._host_touched = False
+                self._host_status = {"running": True, "host": host, "stage": "Подготовка…", "index": 0,
+                                     "total": 0, "current": "", "results": [], "port": port, "auto": False}
+        self.add_log("info", f"Оркестратор: подбор стратегии для хоста {host}" + (f":{port}" if port != 443 else "") + "…")
+        self._orch_journal("host_start", host=host, port=port)
+        t = threading.Thread(target=self._host_tuning_worker, args=(host, port, False), daemon=True,
+                             name="zaptune-host-tune")
+        self._host_thread = t
+        t.start()
+        return True, ""
+
+    def orch_cancel_host_tuning(self):
+        with self._host_lock:
+            if not self._host_running:
+                return False, "Подбор для хоста не запущен"
+            self._host_cancel.set()
+        return True, ""
+
+    def orch_remove_host(self, raw_host: str):
+        host = orch.normalize_host(raw_host)
+        with self.lock:
+            if host not in self.orch_hosts:
+                return False, "Правило для хоста не найдено"
+        with self._host_lock:
+            if self._host_running:
+                return False, "Идёт подбор для хоста — дождитесь завершения"
+        with self.lock:
+            self.orch_hosts.pop(host, None)
+        self._save_orch_hosts()
+        self._orch_journal("host_removed", host=host)
+        self.add_log("info", f"Оркестратор: правило для {host} удалено")
+        if self.allow_control and self.state["status"]["active_id"]:
+            self._restore_active_after_host_tune()
+        return True, ""
+
+    def orch_check_host(self, raw_host: str):
+        host = orch.normalize_host(raw_host)
+        with self.lock:
+            spec = copy.deepcopy(self.orch_hosts.get(host))
+        if not spec:
+            return False, "Правило для хоста не найдено"
+        port = int(spec.get("port") or 443)
+        m = self._probe_host_once(host, port, attempts=2)
+        good = self._host_meas_good(m)
+        with self.lock:
+            cur = self.orch_hosts.get(host)
+            if cur is not None:
+                cur["checked_at"] = time.time()
+                if m.get("best_ttfb"):
+                    cur["ttfb"] = m["best_ttfb"]
+                cur["status"] = "ok" if good else "broken"
+                cur["fails"] = 0 if good else int(cur.get("fails") or 0) + 1
+        self._save_orch_hosts()
+        self._orch_journal("host_check", host=host, ok=good, ttfb=m.get("best_ttfb"))
+        return good, ("" if good else ("Хост не отвечает: " + (m.get("error") or "нет ответа")[:120]))
+
+    def _host_monitor_worker(self, settings: dict):
+        """Периодическая проверка хостов с per-host правилами; при сбое — переподбор правила."""
+        try:
+            with self.lock:
+                hosts = [copy.deepcopy(o) for o in self.orch_hosts.values()]
+            base = self._orch_base_cand()
+            fam = self._orch_family(base) if base else None
+            broken = []
+            for o in hosts:
+                if not (o.get("flows") or o.get("mode") == "base") or o.get("family") != fam:
+                    continue
+                host = o["host"]
+                port = int(o.get("port") or 443)
+                try:
+                    m = self._probe_host_once(host, port, attempts=2)
+                except Exception:
+                    continue
+                good = self._host_meas_good(m)
+                with self.lock:
+                    cur = self.orch_hosts.get(host)
+                    if cur is None:
+                        continue
+                    cur["checked_at"] = time.time()
+                    if good:
+                        cur["fails"] = 0
+                        cur["status"] = "ok"
+                        if m.get("best_ttfb"):
+                            cur["ttfb"] = m["best_ttfb"]
+                    else:
+                        cur["fails"] = int(cur.get("fails") or 0) + 1
+                        cur["status"] = "broken" if cur["fails"] >= 2 else "warn"
+                        self._orch_journal("host_fail_check", host=host, fails=cur["fails"], error=m.get("error", ""))
+                        if cur["fails"] >= 2 and time.time() >= float(cur.get("cooldown_until") or 0):
+                            cur["cooldown_until"] = time.time() + 300
+                            broken.append((host, port))
+            if any(hosts):
+                self._save_orch_hosts()
+            if not broken or not settings.get("auto_retune", True):
+                return
+            for host, port in broken:
+                if self._host_running or self._cancel_tuning.is_set() or self._stop.is_set():
+                    return
+                self.add_log("warn", f"Оркестратор: хост {host} перестал работать — переподбираю правило")
+                with self._host_lock:
+                    if self._host_running:
+                        return
+                    self._host_running = True
+                    self._host_cancel = threading.Event()
+                    self._host_touched = False
+                    self._host_status = {"running": True, "host": host, "stage": "Автопереподбор…", "index": 0,
+                                         "total": 0, "current": "", "results": [], "port": port, "auto": True}
+                self._orch_journal("host_start", host=host, port=port, auto=True)
+                got = self._diag_lock.acquire(timeout=12)
+                try:
+                    if got:
+                        self._run_host_tuning(host, port, True)
+                    else:
+                        self._host_finish(host, False, "мониторинг занят")
+                finally:
+                    if got:
+                        self._diag_lock.release()
+                with self._host_lock:
+                    self._host_running = False
+                    self._host_status = {"running": False, "host": host, "stage": "done", "index": 0,
+                                         "total": 0, "current": "", "results": self._host_status.get("results") or []}
+                if self._host_touched:
+                    self._restore_active_after_host_tune()
+                self._persist()
+        except Exception as e:  # noqa: BLE001
+            self.add_log("warn", f"Оркестратор: ошибка проверки хостов: {e}")
+
+    # ---------- apply ----------
+    def apply_candidate(self, cid, reason="manual", baseline=None):
+        with self.lock:
+            if not self.allow_control:
+                return False, "Нужны права администратора"
+            if self.state["tuning"]["running"]:
+                return False, "Сейчас идёт подбор"
+            if getattr(self, "_host_running", False):
+                return False, "Идёт подбор для хоста — дождитесь завершения"
+            cand = self._cand(cid)
+            if not cand:
+                return False, "Кандидат не найден"
+        overrides = self._active_overrides(cand)
+        if not self.simulate:
+            if self.winws.official_gui_running():
+                self.winws.kill_official()
+                self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+            self.winws.kill_winws()
+            ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand, overrides=overrides or None)
+            if not ok:
+                self.add_log("err", f"Не удалось запустить «{cand['name']}»: {err[:200]}")
+                return False, err
+            # официальный GUI (и его Telegram-прокси) мог быть только что закрыт — поднимаем свой
+            threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+        else:
+            self.winws.start(Path(cand["preset"] or cand["name"]), cand["id"], cand, overrides=overrides or None)
+
+        if baseline is None:
+            with self.lock:
+                for r in self.state["tuning"]["results"]:
+                    if r.get("id") == cid and r.get("score") is not None:
+                        baseline = r["score"]
+                        break
+        with self.lock:
+            self.state["status"]["active_id"] = cid
+            self.state["status"]["mode"] = "monitoring" if self.state["settings"]["monitor_enabled"] else "idle"
+            self.state["monitor"]["consecutive_bad"] = 0
+            self.state["monitor"]["degraded_reason"] = ""
+            self.state["monitor"]["last_check"] = None
+            self.state["monitor"]["last_result"] = {}
+            self.state["monitor"]["probes"] = []
+            self.state["monitor"]["next_check"] = time.time() + (2.0 if baseline is not None else 0.5)
+            if baseline is not None:
+                self.state["monitor"]["baseline"] = float(baseline)
+                self.state["monitor"]["score"] = float(baseline)
+                self.state["monitor"]["health"] = float(baseline)
+            self._orch_on_apply(cid, reason, baseline)
+        self.add_log("ok", f"Активная стратегия: «{cand['name']}»" +
+                     (" (вручную)" if reason == "manual" else " (автоподбор)" if reason in ("tune", "auto") else
+                      " (оркестратор)" if reason == "orchestrator" else " (при запуске)" if reason == "startup" else ""))
+        self._persist()
+        return True, ""
+
+    def kill_official(self):
+        if self.simulate:
+            return False, "Симуляция"
+        if not self.admin:
+            return False, "Нужны права администратора"
+        if self.winws.official_gui_running():
+            self.winws.kill_official()
+            self.add_log("warn", "Официальный Zapret GUI и его winws2 закрыты")
+            threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+            return True, ""
+        self.winws.kill_winws()
+        return True, ""
+
+    # ---------- diagnostics ----------
+    def probe_now(self):
+        with self.lock:
+            if self.state["diagnostics"]["running"]:
+                return False, "Диагностика уже идёт"
+            self.state["diagnostics"]["running"] = True
+        self.add_log("info", "Диагностика текущей сети…")
+        t = threading.Thread(target=self._diagnostic_worker, daemon=True)
+        self._diagnostic_thread = t
+        t.start()
+        return True, ""
+
+    def _diagnostic_worker(self):
+        try:
+            if self.simulate:
+                probes = self._simulate_probes({"id": "diagnostic"})
+            else:
+                probes = run_suite(FULL_PROBES, self._prober)
+            sc = score_results(probes)
+            with self.lock:
+                self.state["diagnostics"] = {"running": False, "at": time.time(),
+                                             "probes": probes, "summary": sc}
+                if not self.allow_control:
+                    self.state["monitor"]["probes"] = probes
+                    self.state["monitor"]["last_check"] = time.time()
+                    self.state["monitor"]["score"] = sc["score"]
+                    self.state["monitor"]["health"] = sc["health"]
+                    self.state["monitor"]["last_result"] = sc
+            self.add_log("info", f"Диагностика: оценка {sc['score']}, пройдено {sc['ok_count']}/{sc['total']}, голос {sc['voice_rtt'] or '—'} мс")
+        except Exception as e:
+            with self.lock:
+                self.state["diagnostics"]["running"] = False
+            self.add_log("err", f"Ошибка диагностики: {e}")
+
+    # ---------- monitor ----------
+    def _monitor_loop(self):
+        while not self._stop.is_set():
+            if self._stop.wait(0.5):
+                break
+            try:
+                self._monitor_tick()
+            except Exception as e:
+                try:
+                    self.add_log("err", f"Ошибка мониторинга: {e}")
+                except Exception:
+                    pass
+
+    def _monitor_tick(self):
+        with self.lock:
+            settings = dict(self.state["settings"])
+            tuning_running = self.state["tuning"]["running"]
+            active = self.state["status"]["active_id"]
+            mode = self.state["status"]["mode"]
+            next_check = self.state["monitor"].get("next_check") or 0
+            diag_running = self.state["diagnostics"]["running"]
+        now = time.time()
+        if (self.allow_control and not self.simulate and not tuning_running
+                and now >= self._tg_retry_at):
+            try:
+                tg = self.tgproxy
+                if tg.cfg.get("auto_start") and not tg.running and not tg.starting:
+                    self._tg_retry_at = now + 5
+                    # пока открыт официальный Zapret GUI, его прокси держит порт — ждём
+                    if not self.winws.official_gui_running():
+                        threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+            except Exception:
+                pass
+        if getattr(self, "_host_running", False):
+            return  # идёт подбор для хоста — не мешаем (он сам перезапустит winws2)
+        if (self.allow_control and not tuning_running and settings.get("monitor_enabled")
+                and self.orch_hosts and now >= float(self.state["monitor"].get("host_next") or 0)):
+            with self.lock:
+                self.state["monitor"]["host_next"] = now + max(20, int(settings.get("monitor_interval", 45)))
+            threading.Thread(target=self._host_monitor_worker, args=(dict(settings),), daemon=True,
+                             name="zaptune-host-mon").start()
+        if not self.allow_control or tuning_running or not settings.get("monitor_enabled"):
+            return
+        if not active:
+            return
+        if now < next_check:
+            return
+        if not self.simulate and self.winws.official_gui_running():
+            # официальный GUI сейчас владеет winws2 — не мешаем и не перезапускаем
+            with self.lock:
+                self.state["monitor"]["next_check"] = now + 5
+            return
+        with self._diag_lock:
+            if self.state["diagnostics"]["running"]:
+                with self.lock:
+                    self.state["monitor"]["next_check"] = now + 3
+                return
+            # если winws2 неожиданно упал — перезапускаем активную стратегию
+            if not self.simulate and not self.winws.is_running():
+                cand = self._cand(active)
+                if cand:
+                    self.add_log("warn", "winws2 не запущен — перезапускаю активную стратегию")
+                    ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand,
+                                               overrides=self._active_overrides(cand) or None)
+                    if not ok:
+                        self.add_log("err", f"Перезапуск не удался: {err[:160]}")
+                        with self.lock:
+                            self.state["monitor"]["next_check"] = now + 5
+                        return
+            if self.simulate:
+                cand = self._cand(active) or {"id": "x"}
+                # при симуляции немного «ломаем» одну из лучших стратегий через некоторое время
+                probes = self._simulate_probes(cand)
+                if settings.get("_sim_degrade"):
+                    for p in probes:
+                        if p["type"] == "stun":
+                            p.update({"ok": False, "rtt_ms": None, "replies": 0, "loss": 1.0, "error": "нет ответа STUN"})
+            else:
+                probes = run_suite(QUICK_PROBES, self._prober)
+            sc = score_results(probes)
+            with self.lock:
+                mon = self.state["monitor"]
+                mon["checks"] += 1
+                mon["last_check"] = time.time()
+                mon["next_check"] = time.time() + max(10, int(settings.get("monitor_interval", 45)))
+                mon["probes"] = probes
+                mon["last_result"] = sc
+                mon["health"] = sc["health"]
+                mon["score"] = sc["score"]
+                if not mon["baseline"] or mon["baseline"] <= 0:
+                    mon["baseline"] = sc["score"]
+                baseline = float(mon["baseline"])
+                bad_reasons = []
+                if sc["crit_fail"] > 0:
+                    bad_reasons.append(f"критичных провалов: {sc['crit_fail']}")
+                if sc["normal_fail"] > 0:
+                    bad_reasons.append(f"обычные сайты: {sc['normal_fail']}")
+                if sc["voice_rtt"] is not None and sc["voice_rtt"] > 500:
+                    bad_reasons.append(f"голос RTT {sc['voice_rtt']} мс")
+                if sc["voice_loss"] and sc["voice_loss"] > 0.34:
+                    bad_reasons.append(f"потери UDP {int(sc['voice_loss'] * 100)}%")
+                if baseline and sc["score"] < max(55.0, baseline * 0.72):
+                    bad_reasons.append(f"оценка {sc['score']} < {round(max(55.0, baseline * 0.72), 1)}")
+                bad = bool(bad_reasons)
+                if bad:
+                    mon["consecutive_bad"] += 1
+                    mon["degraded_reason"] = "; ".join(bad_reasons)
+                else:
+                    mon["consecutive_bad"] = 0
+                    mon["degraded_reason"] = ""
+                hist = mon["history"]
+                hist.append({"t": time.time(), "score": sc["score"], "health": sc["health"],
+                             "ttfb": sc["avg_ttfb"], "voice_rtt": sc["voice_rtt"],
+                             "voice_loss": sc["voice_loss"], "crit_fail": sc["crit_fail"],
+                             "ok": sc["ok_count"], "total": sc["total"]})
+                if len(hist) > 180:
+                    del hist[:len(hist) - 180]
+                consecutive = mon["consecutive_bad"]
+                cooldown_ok = time.time() >= mon.get("cooldown_until", 0)
+                orch_mode = settings.get("engine_mode") == "orchestrator"
+                # Оркестратор: хорошая проверка фиксирует текущую стратегию
+                if (orch_mode and not bad and self.state["orchestrator"].get("active")
+                        and not self.state["orchestrator"].get("locked")):
+                    self.state["orchestrator"]["locked"] = True
+                    self._orch_journal("locked", id=active, score=sc["score"])
+                    self.add_log("ok", f"Оркестратор: стратегия подтверждена (оценка {sc['score']}) — фиксирую как рабочую")
+            if bad:
+                self.add_log("warn", f"Мониторинг: деградация ({'; '.join(bad_reasons)}) [{consecutive}/2]")
+                if orch_mode and consecutive == 1 and settings.get("auto_retune", True):
+                    # быстрый повтор, чтобы отличить случайный сбой от реальной поломки стратегии
+                    with self.lock:
+                        self.state["monitor"]["next_check"] = time.time() + 4.0
+                        self.state["orchestrator"]["locked"] = False
+                        self._orch_journal("suspect", id=active, reason="; ".join(bad_reasons)[:160])
+                    self.add_log("warn", "Оркестратор: первая плохая проверка — перепроверяю через 4 с")
+                    self._persist()
+                    return
+            if consecutive >= 2 and settings.get("auto_retune", True) and not self._cancel_tuning.is_set():
+                if orch_mode:
+                    if self._orch_try_switch(bad_reasons):
+                        self._persist()
+                        return
+                    if cooldown_ok:
+                        with self.lock:
+                            self._orch_journal("pool_exhausted", id=active)
+                            self.state["orchestrator"]["retunes"] += 1
+                        self.add_log("warn", "Оркестратор: пул стратегий исчерпан — запускаю полный переподбор")
+                        self.start_tuning(reason="auto")
+                        return
+                elif cooldown_ok:
+                    self.add_log("warn", "Подтверждённая деградация — запускаю фоновый переподбор")
+                    self.start_tuning(reason="auto")
+                    return
+            self._persist()
+
+    # ---------- settings ----------
+    def update_settings(self, patch: dict):
+        with self.lock:
+            s = self.state["settings"]
+            if "monitor_interval" in patch:
+                try:
+                    s["monitor_interval"] = int(clamp(int(patch["monitor_interval"]), 15, 600))
+                except Exception:
+                    pass
+            if "auto_retune" in patch:
+                s["auto_retune"] = bool(patch["auto_retune"])
+            if "monitor_enabled" in patch:
+                s["monitor_enabled"] = bool(patch["monitor_enabled"])
+                if self.state["status"]["active_id"]:
+                    self.state["status"]["mode"] = "monitoring" if s["monitor_enabled"] else "idle"
+                if s["monitor_enabled"]:
+                    self.state["monitor"]["next_check"] = time.time() + 1.0
+            if "auto_apply_on_start" in patch:
+                s["auto_apply_on_start"] = bool(patch["auto_apply_on_start"])
+            new_mode = patch.get("engine_mode")
+        if new_mode in ("winws2", "orchestrator"):
+            ok, err = self.set_engine_mode(new_mode)
+            if not ok:
+                return False, err
+        with self.lock:
+            self.add_log("info", "Настройки обновлены")
+        self._persist()
+        return True, ""

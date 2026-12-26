@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZapTune — универсальный автоподбор стратегий</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app">
+  <!-- ======================= SIDEBAR ======================= -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z" fill="currentColor"/></svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">ZapTune</div>
+        <div class="brand-sub">universal tuner</div>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-item active" data-page="overview">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8"/></svg>
+        <span>Обзор</span>
+      </button>
+      <button class="nav-item" data-page="tune">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg>
+        <span>Автоподбор</span>
+        <em class="nav-badge" id="nav-tune-badge" hidden></em>
+      </button>
+      <button class="nav-item" data-page="monitor">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span>Мониторинг</span>
+        <i class="nav-dot" id="nav-mon-dot" title="Мониторинг активен"></i>
+      </button>
+      <button class="nav-item" data-page="diag">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M8.5 11.2l1.8 1.8 3.2-3.6"/></svg>
+        <span>Диагностика</span>
+      </button>
+      <button class="nav-item" data-page="dns">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14.5 14.5 0 0 1 0 18a14.5 14.5 0 0 1 0-18z"/></svg>
+        <span>DNS</span>
+        <i class="nav-dot" id="nav-dns-dot" title="DNS применён"></i>
+      </button>
+      <button class="nav-item" data-page="tg">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4 3 11l6 2.5L11.5 20 21 4z"/><path d="M9 13.5 21 4"/></svg>
+        <span>Telegram</span>
+        <i class="nav-dot" id="nav-tg-dot" title="Telegram-прокси активен"></i>
+      </button>
+      <button class="nav-item" data-page="warp">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .6-8.96A7 7 0 0 0 4.3 11.2 4 4 0 0 0 5 19h12.5z"/></svg>
+        <span>WARP</span>
+        <i class="nav-dot" id="nav-warp-dot" title="WARP / раздельный туннель активен"></i>
+      </button>
+      <button class="nav-item" data-page="settings">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h2"/><path d="M10 12h10"/><circle cx="8" cy="12" r="2"/><path d="M4 18h10"/><path d="M18 18h2"/><circle cx="16" cy="18" r="2"/></svg>
+        <span>Настройки</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="foot-pill" id="admin-pill">
+        <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
+      </div>
+      <div class="foot-note">автономная сборка: свой движок zapret внутри</div>
+      <div class="version" id="version-label">v1.3.0</div>
+    </div>
+  </aside>
+
+  <!-- ======================= MAIN ======================= -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="page-title">Обзор</h1>
+        <div class="page-sub" id="page-sub">состояние стратегии и сети</div>
+      </div>
+      <div class="topbar-right">
+        <div class="status-chip" id="status-chip"><span class="dot"></span><span id="status-text">подключение…</span></div>
+        <button class="icon-btn" id="btn-refresh" title="Обновить сейчас">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ============ OVERVIEW ============ -->
+    <section class="page" id="page-overview">
+      <div class="hero card">
+        <div class="hero-glow"></div>
+        <div class="hero-left">
+          <div class="eyebrow">АКТИВНАЯ СТРАТЕГИЯ</div>
+          <div class="hero-name" id="ov-strategy">—</div>
+          <div class="hero-desc" id="ov-mode-desc">Стратегия ещё не выбрана. Запустите автоподбор — ZapTune проверит все стратегии на реальном трафике.</div>
+          <div class="chips" id="ov-chips"></div>
+          <div class="hero-actions">
+            <button class="btn primary" id="btn-tune-main">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg>
+              <span id="btn-tune-main-text">Запустить автоподбор</span>
+            </button>
+            <button class="btn" id="btn-diag-main">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              <span id="btn-diag-main-text">Проверить сеть</span>
+            </button>
+          </div>
+        </div>
+        <div class="hero-right">
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 160 160" width="160" height="160">
+              <defs>
+                <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#38bdf8"/>
+                  <stop offset="55%" stop-color="#6366f1"/>
+                  <stop offset="100%" stop-color="#a855f7"/>
+                </linearGradient>
+              </defs>
+              <circle cx="80" cy="80" r="66" class="ring-bg"/>
+              <circle cx="80" cy="80" r="66" class="ring-fg" id="ov-ring-fg" stroke="url(#ringGrad)"/>
+            </svg>
+            <div class="ring-center">
+              <div class="ring-score" id="ov-score">—</div>
+              <div class="ring-label">оценка</div>
+            </div>
+          </div>
+          <div class="ring-sub" id="ov-ring-sub">из 100</div>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric card">
+          <div class="metric-head"><span>Здоровье</span><span class="metric-ico ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+          <div class="metric-val" id="ov-health">—</div>
+          <div class="bar"><div class="bar-fill ok" id="ov-health-bar" style="width:0%"></div></div>
+          <div class="metric-sub" id="ov-health-sub">пройдено проверок: —</div>
+        </div>
+        <div class="metric card">
+          <div class="metric-head"><span>Задержка TTFB</span><span class="metric-ico accent"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
+          <div class="metric-val" id="ov-ttfb">—</div>
+          <div class="metric-sub" id="ov-ttfb-sub">среднее время до первого байта</div>
+        </div>
+        <div class="metric card">
+          <div class="metric-head"><span>Голос / UDP</span><span class="metric-ico violet"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></span></div>
+          <div class="metric-val" id="ov-voice">—</div>
+          <div class="metric-sub" id="ov-voice-sub">STUN RTT и потери пакетов</div>
+        </div>
+        <div class="metric card">
+          <div class="metric-head"><span>Базовый уровень</span><span class="metric-ico warn"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span></div>
+          <div class="metric-val" id="ov-baseline">—</div>
+          <div class="metric-sub" id="ov-baseline-sub">порог автопереподбора: 72%</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Последние проверки</h3><p class="card-sub" id="ov-probes-sub">быстрый набор мониторинга</p></div>
+            <span class="tag" id="ov-probes-time">—</span>
+          </div>
+          <div class="probes" id="ov-probes"><div class="empty">Проверок ещё не было</div></div>
+        </div>
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Журнал</h3><p class="card-sub">события ZapTune</p></div>
+          </div>
+          <div class="log" id="ov-log"><div class="empty">Пока пусто</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TUNE ============ -->
+    <section class="page" id="page-tune" hidden>
+      <div class="card pad intro">
+        <div>
+          <h3>Автоподбор для всего трафика сразу</h3>
+          <p class="muted">Каждая стратегия проверяется одним и тем же полным набором проб: YouTube, Discord, Roblox (сайт, ассеты, CDN CloudFront/Akamai), соцсети, обычные сайты и <b>голос/UDP через STUN</b>. Оценка снижается за провалы, высокий TTFB и потери UDP. Лучшая стратегия применяется автоматически и остаётся под фоновым контролем.</p>
+        </div>
+        <div class="intro-actions">
+          <button class="btn primary" id="btn-tune-start">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg>
+            <span>Начать подбор</span>
+          </button>
+          <button class="btn danger" id="btn-tune-stop" hidden>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            <span>Остановить</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="tune-progress-head">
+          <div>
+            <div class="eyebrow" id="tune-state-label">ГОТОВ К ЗАПУСКУ</div>
+            <div class="tune-current" id="tune-current">Кандидаты ещё не проверялись</div>
+          </div>
+          <div class="tune-counter" id="tune-counter">0 / 0</div>
+        </div>
+        <div class="bar lg"><div class="bar-fill grad" id="tune-progress-bar" style="width:0%"></div></div>
+        <div class="tune-meta">
+          <div>Лучший результат: <b id="tune-best">—</b></div>
+          <div>Прошло: <b id="tune-elapsed">—</b></div>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Результаты тестирования</h3><p class="card-sub">сортировка по приоритету: оценка, затем штрафы за критические провалы и голос</p></div>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="tune-table">
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th>Стратегия</th>
+                <th>Оценка</th>
+                <th>Здоровье</th>
+                <th>TTFB</th>
+                <th>Голос</th>
+                <th>Крит.</th>
+                <th>Статус</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tune-results"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="tune-empty">Нажмите «Начать подбор», чтобы проверить стратегии.</div>
+      </div>
+
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Все стратегии-кандидаты — применить вручную</h3><p class="card-sub">любой пресет можно выбрать и применить сразу, без ожидания автоподбора (если активна «Оркестратор», к базовой стратегии добавятся и per-host правила)</p></div>
+          <span class="tag" id="tune-all-count">0</span>
+        </div>
+        <div class="cand-list" id="tune-all-cands"></div>
+      </div>
+    </section>
+
+    <!-- ============ MONITOR ============ -->
+    <section class="page" id="page-monitor" hidden>
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Фоновый контроль</h3><p class="card-sub">ZapTune периодически проверяет активную стратегию и сам переподбирает её при подтверждённой деградации</p></div>
+          <label class="switch"><input type="checkbox" id="mon-enabled"><span class="slider"></span></label>
+        </div>
+        <div class="mon-grid">
+          <div class="field">
+            <label for="mon-interval">Интервал проверки, сек</label>
+            <select id="mon-interval">
+              <option value="15">15</option>
+              <option value="30">30</option>
+              <option value="45">45</option>
+              <option value="60">60</option>
+              <option value="90">90</option>
+              <option value="120">120</option>
+              <option value="180">180</option>
+              <option value="300">300</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Автопереподбор при деградации</label>
+            <label class="switch inline"><input type="checkbox" id="mon-autoretime"><span class="slider"></span><span class="switch-label" id="mon-autoretime-label">включён</span></label>
+          </div>
+          <div class="field">
+            <label>Следующая проверка</label>
+            <div class="field-val" id="mon-next">—</div>
+          </div>
+          <div class="field">
+            <label>Проверок / переподборов</label>
+            <div class="field-val" id="mon-counts">0 / 0</div>
+          </div>
+        </div>
+        <div class="mon-status" id="mon-status">
+          <div class="status-line" id="mon-degraded"></div>
+        </div>
+        <div class="mon-actions">
+          <button class="btn small" id="btn-diag-mon">Проверить сейчас</button>
+          <button class="btn small" id="btn-sim-degrade" hidden>Смоделировать сбой (симуляция)</button>
+          <span class="muted small" id="mon-cooldown"></span>
+        </div>
+      </div>
+
+      <div class="card pad" id="orch-card">
+        <div class="card-head">
+          <div><h3>Оркестратор ZapTune</h3><p class="card-sub">собственный движок: пул запасных стратегий, быстрая перепроверка после первого сбоя и автопереключение при подтверждённой деградации</p></div>
+          <span class="tag" id="orch-tag">выключен</span>
+        </div>
+        <div class="mon-status"><div class="status-line" id="orch-status">—</div></div>
+        <div class="orch-pool" id="orch-pool"></div>
+
+        <div class="orch-host-box">
+          <div class="card-head" style="margin-top:16px">
+            <div><h3>Правила для конкретных хостов (per-host)</h3><p class="card-sub">подбор идёт только под указанный домен/IP: в конфиг winws2 добавляется отдельный профиль для него, остальной трафик остаётся на базовой стратегии</p></div>
+          </div>
+          <div class="link-row">
+            <input class="text-input" id="orch-host-input" type="text" spellcheck="false" placeholder="например, rutracker.org или 1.2.3.4">
+            <input class="text-input orch-port" id="orch-host-port" type="number" min="1" max="65535" value="443" title="Порт (обычно 443)">
+            <button class="btn primary" id="btn-orch-host-tune">Подобрать для хоста</button>
+            <button class="btn danger" id="btn-orch-host-cancel" hidden>Отменить</button>
+          </div>
+          <div class="mon-status"><div class="status-line" id="orch-host-status">—</div></div>
+          <div class="table-wrap">
+            <table class="table compact">
+              <thead><tr><th>Хост</th><th>Стратегия для хоста</th><th>TTFB</th><th>Статус</th><th>Проверено</th><th></th></tr></thead>
+              <tbody id="orch-hosts"></tbody>
+            </table>
+            <div class="empty" id="orch-hosts-empty">Правил для хостов пока нет</div>
+          </div>
+        </div>
+
+        <div class="card-head" style="margin-top:14px"><div><h3>Журнал решений</h3><p class="card-sub">последние события оркестратора</p></div></div>
+        <div class="log" id="orch-journal"><div class="empty">Событий пока нет</div></div>
+      </div>
+
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Динамика оценки</h3><p class="card-sub">последние проверки мониторинга</p></div>
+          <div class="legend"><span class="lg-dot" style="background:var(--accent)"></span>оценка <span class="lg-dash"></span>базовый уровень</div>
+        </div>
+        <div class="chart-wrap"><svg id="mon-chart" viewBox="0 0 800 180"></svg></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card pad">
+          <div class="card-head"><div><h3>Текущие проверки</h3><p class="card-sub" id="mon-probes-sub">—</p></div></div>
+          <div class="probes" id="mon-probes"><div class="empty">Проверок ещё не было</div></div>
+        </div>
+        <div class="card pad">
+          <div class="card-head"><div><h3>История</h3><p class="card-sub">последние 25 записей</p></div></div>
+          <div class="table-wrap short">
+            <table class="table compact">
+              <thead><tr><th>Время</th><th>Оценка</th><th>TTFB</th><th>Голос</th><th>Потери</th><th>Сбои</th></tr></thead>
+              <tbody id="mon-history"></tbody>
+            </table>
+            <div class="empty" id="mon-history-empty">История пуста</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DIAG ============ -->
+    <section class="page" id="page-diag" hidden>
+      <div class="card pad intro">
+        <div>
+          <h3>Диагностика текущей сети</h3>
+          <p class="muted">Полный набор проб выполняется прямо сейчас, без перезапуска winws2. Показывает, что работает при текущей активной стратегии, а что нет — включая задержку и потери голосового UDP.</p>
+        </div>
+        <div class="intro-actions">
+          <button class="btn primary" id="btn-diag-run">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Запустить проверку</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="diag-summary" id="diag-summary">
+          <div class="empty">Проверка ещё не запускалась</div>
+        </div>
+        <div class="probes wide" id="diag-probes"></div>
+      </div>
+    </section>
+
+    <!-- ============ DNS ============ -->
+    <section class="page" id="page-dns" hidden>
+      <div class="card pad intro">
+        <div>
+          <h3>Настройка DNS</h3>
+          <p class="muted">Выберите DNS-провайдера (список из официального Zapret) или укажите свои серверы. ZapTune запишет адреса активным сетевым адаптерам, сбросит кэш DNS и запомнит прежние значения, чтобы их можно было вернуть одной кнопкой. Для шифрованного режима (DoH через <b>dnscrypt-proxy</b>) выберите одного из поддерживаемых провайдеров.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Провайдер и режим</h3><p class="card-sub">изменения требуют прав администратора</p></div>
+            <span class="tag" id="dns-state-tag">—</span>
+          </div>
+          <div class="form-grid">
+            <div class="field span-2">
+              <label for="dns-provider">DNS-провайдер</label>
+              <select id="dns-provider"></select>
+            </div>
+            <div class="field span-2" id="dns-custom-wrap" hidden>
+              <label for="dns-custom">Свои DNS-серверы (через запятую: IPv4 и/или IPv6)</label>
+              <input class="text-input" id="dns-custom" type="text" spellcheck="false" placeholder="например, 1.1.1.1, 1.0.0.1, 2606:4700:4700::1111">
+            </div>
+            <div class="field">
+              <label>Шифрованный DNS (DoH)</label>
+              <label class="switch inline"><input type="checkbox" id="dns-encrypted"><span class="slider"></span><span class="switch-label" id="dns-encrypted-label">выключен</span></label>
+            </div>
+            <div class="field">
+              <label>Применять при запуске ZapTune</label>
+              <label class="switch inline"><input type="checkbox" id="dns-auto"><span class="slider"></span><span class="switch-label" id="dns-auto-label">выключено</span></label>
+            </div>
+          </div>
+          <div class="dns-addr" id="dns-addr">—</div>
+          <div class="mon-actions">
+            <button class="btn primary" id="btn-dns-apply">Применить DNS</button>
+            <button class="btn" id="btn-dns-restore">Вернуть прежние</button>
+            <button class="btn" id="btn-dns-refresh">Обновить</button>
+          </div>
+          <div class="mon-status"><div class="status-line" id="dns-result"></div></div>
+        </div>
+
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Текущие DNS адаптеров</h3><p class="card-sub">активные подключения; в скобках — DHCP</p></div>
+            <span class="tag" id="dns-check-tag">—</span>
+          </div>
+          <div class="table-wrap">
+            <table class="table compact" id="dns-adapters">
+              <thead><tr><th>Адаптер</th><th>IPv4 DNS</th><th>IPv6 DNS</th></tr></thead>
+              <tbody id="dns-adapters-body"></tbody>
+            </table>
+            <div class="empty" id="dns-adapters-empty">Нет данных об адаптерах</div>
+          </div>
+          <div class="dns-doh-box">
+            <div class="card-head"><div><h3>dnscrypt-proxy (DoH)</h3><p class="card-sub" id="dns-doh-sub">локальный шифрованный резолвер</p></div><span class="tag" id="dns-doh-tag">остановлен</span></div>
+            <pre class="code-box" id="dns-doh-log">журнал пуст</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TELEGRAM ============ -->
+    <section class="page" id="page-tg" hidden>
+      <div class="card pad intro">
+        <div>
+          <h3>Telegram-прокси (MTProxy через WSS)</h3>
+          <p class="muted">Встроенный прокси <b>Flowseal tg-ws-proxy</b> (MIT) поднимает локальный MTProto-прокси и выводит трафик Telegram через WebSocket-мосты. Включите его и откройте ссылку в Telegram на этом компьютере или отправьте её на телефон (для этого выберите адрес <b>0.0.0.0</b> и укажите свой IP в ссылке вручную).</p>
+        </div>
+        <div class="intro-actions">
+          <button class="btn primary" id="btn-tg-start">Запустить прокси</button>
+          <button class="btn danger" id="btn-tg-stop" hidden>Остановить прокси</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Состояние</h3><p class="card-sub" id="tg-engine">—</p></div>
+            <span class="tag" id="tg-state-tag">остановлен</span>
+          </div>
+          <div class="mon-status"><div class="status-line" id="tg-status-line">Прокси не запущен.</div></div>
+          <div class="tg-link-box">
+            <label>Ссылка для подключения</label>
+            <div class="link-row">
+              <input class="text-input mono" id="tg-link" type="text" readonly>
+              <button class="btn small" id="btn-tg-copy">Копировать</button>
+              <button class="btn small primary" id="btn-tg-open">Открыть в Telegram</button>
+            </div>
+          </div>
+          <div class="kv" style="margin-top:12px">
+            <div><span>Адрес и порт</span><b id="tg-listen">—</b></div>
+            <div><span>Аптайм</span><b id="tg-uptime">—</b></div>
+            <div><span>Автозапуск с ZapTune</span><b id="tg-autostart-label">—</b></div>
+          </div>
+        </div>
+
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Параметры</h3><p class="card-sub">после изменения перезапустите прокси, если он уже работает</p></div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="tg-port">Порт</label>
+              <input class="text-input" id="tg-port" type="number" min="1024" max="65535" step="1">
+            </div>
+            <div class="field">
+              <label for="tg-host">Адрес прослушивания</label>
+              <select id="tg-host">
+                <option value="127.0.0.1">127.0.0.1 — этот ПК</option>
+                <option value="0.0.0.0">0.0.0.0 — для телефона</option>
+              </select>
+            </div>
+            <div class="field span-2">
+              <label for="tg-secret">Секрет (32 hex-символа)</label>
+              <div class="link-row">
+                <input class="text-input mono" id="tg-secret" type="text" spellcheck="false" maxlength="32">
+                <button class="btn small" id="btn-tg-new-secret">Новый секрет</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="tg-pool">Размер пула WSS-соединений</label>
+              <input class="text-input" id="tg-pool" type="number" min="0" max="16" step="1">
+            </div>
+            <div class="field">
+              <label for="tg-buf">Буфер, КБ</label>
+              <input class="text-input" id="tg-buf" type="number" min="16" max="1024" step="16">
+            </div>
+            <div class="field">
+              <label>Cloudflare-фолбэк (WSS/H2)</label>
+              <label class="switch inline"><input type="checkbox" id="tg-cfproxy"><span class="slider"></span><span class="switch-label" id="tg-cfproxy-label">включён</span></label>
+            </div>
+            <div class="field">
+              <label>HTTP/2 медиа-мост</label>
+              <label class="switch inline"><input type="checkbox" id="tg-h2"><span class="slider"></span><span class="switch-label" id="tg-h2-label">включён</span></label>
+            </div>
+            <div class="field">
+              <label>Автозапуск с ZapTune</label>
+              <label class="switch inline"><input type="checkbox" id="tg-auto"><span class="slider"></span><span class="switch-label" id="tg-auto-label">включён</span></label>
+            </div>
+            <div class="field">
+              <label for="tg-ftls">Fake TLS домен (необязательно)</label>
+              <input class="text-input" id="tg-ftls" type="text" spellcheck="false" placeholder="например, cloudflare.com">
+            </div>
+          </div>
+          <div class="mon-actions">
+            <button class="btn primary" id="btn-tg-save">Сохранить и перезапустить</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Журнал прокси</h3><p class="card-sub" id="tg-log-sub">data/tg_proxy.log</p></div>
+        </div>
+        <pre class="code-box tg-log" id="tg-log">журнал пуст</pre>
+      </div>
+    </section>
+
+    <!-- ============ WARP ============ -->
+    <section class="page" id="page-warp" hidden>
+      <div class="card pad intro">
+        <div>
+          <h3>Cloudflare WARP и раздельное туннелирование</h3>
+          <p class="muted">Официальный клиент WARP умеет пускать через туннель только весь трафик (исключения — по IP/доменам, не по приложениям). Для выбора приложений ZapTune поднимает собственный TUN-интерфейс на <b>sing-box</b> с WireGuard-эндпоинтом Cloudflare WARP и правилами по именам процессов: «только выбранные приложения через WARP» или «все, кроме выбранных». Раздельному туннелю нужны права администратора.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Официальный клиент WARP</h3><p class="card-sub">warp-cli — весь трафик через Cloudflare WARP</p></div>
+            <span class="tag" id="warp-official-tag">—</span>
+          </div>
+          <div class="kv">
+            <div><span>Статус</span><b id="warp-official-status">—</b></div>
+            <div><span>Режим клиента</span><b id="warp-official-mode">—</b></div>
+            <div><span>warp-cli</span><b id="warp-official-cli">—</b></div>
+          </div>
+          <div class="mon-status"><div class="status-line" id="warp-official-line">—</div></div>
+          <div class="mon-actions">
+            <button class="btn primary" id="btn-warp-connect">Подключить WARP</button>
+            <button class="btn" id="btn-warp-disconnect">Отключить WARP</button>
+          </div>
+        </div>
+
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Раздельное туннелирование по приложениям</h3><p class="card-sub">WARP + sing-box (TUN, WireGuard), правила по процессам</p></div>
+            <span class="tag" id="warp-split-tag">остановлен</span>
+          </div>
+          <div class="kv">
+            <div><span>Компонент sing-box</span><b id="warp-comp-singbox">—</b></div>
+            <div><span>Драйвер wintun</span><b id="warp-comp-wintun">—</b></div>
+            <div><span>Аптайм</span><b id="warp-split-uptime">—</b></div>
+          </div>
+          <div class="mon-status"><div class="status-line" id="warp-split-line">—</div></div>
+          <div class="mon-actions">
+            <button class="btn small" id="btn-warp-install" hidden>Установить компонент sing-box</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Приложения и режим</h3><p class="card-sub">выберите приложения из запущенных процессов или добавьте .exe вручную</p></div>
+          <label class="switch inline" title="Запускать раздельный туннель вместе с ZapTune"><input type="checkbox" id="warp-auto"><span class="slider"></span><span class="switch-label" id="warp-auto-label">автозапуск выключен</span></label>
+        </div>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="warp-mode">Режим</label>
+            <select id="warp-mode">
+              <option value="include">Только выбранные приложения идут через WARP, остальные — напрямую</option>
+              <option value="exclude">Все приложения идут через WARP, кроме выбранных</option>
+            </select>
+          </div>
+          <div class="field span-2">
+            <label>Выбранные приложения</label>
+            <div class="warp-apps" id="warp-apps"><span class="muted">Пока ничего не выбрано</span></div>
+          </div>
+          <div class="field">
+            <label for="warp-proc-select">Запущенные процессы (можно выбрать несколько)</label>
+            <select id="warp-proc-select" multiple size="7"></select>
+            <div class="mon-actions" style="margin-top:8px">
+              <button class="btn small" id="btn-warp-add-proc">Добавить выбранные</button>
+              <button class="btn small" id="btn-warp-scan">Обновить список</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="warp-manual">Добавить .exe вручную</label>
+            <div class="link-row">
+              <input class="text-input" id="warp-manual" type="text" spellcheck="false" placeholder="например, Telegram.exe или C:\...\app.exe">
+              <button class="btn small" id="btn-warp-add-manual">Добавить</button>
+            </div>
+            <p class="muted small" style="margin-top:8px">Сопоставление идёт по имени исполняемого файла (без учёта пути), поэтому правило работает для любого расположения приложения.</p>
+          </div>
+        </div>
+        <div class="mon-actions">
+          <button class="btn primary" id="btn-warp-start">Запустить раздельный туннель</button>
+          <button class="btn danger" id="btn-warp-stop" hidden>Остановить раздельный туннель</button>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Журнал WARP</h3><p class="card-sub" id="warp-log-sub">warp\singbox.log</p></div>
+        </div>
+        <pre class="code-box" id="warp-log">журнал пуст</pre>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section class="page" id="page-settings" hidden>
+      <div class="grid-2">
+        <div class="card pad">
+          <div class="card-head"><div><h3>Окружение</h3><p class="card-sub">параметры запуска ZapTune</p></div></div>
+          <div class="kv">
+            <div><span>Свой движок zapret</span><b id="set-zapret-dir">—</b></div>
+            <div><span>Папка данных</span><b id="set-data-dir">—</b></div>
+            <div><span>Права администратора</span><b id="set-admin">—</b></div>
+            <div><span>Режим</span><b id="set-sim">—</b></div>
+            <div><span>Версия ZapTune</span><b id="set-version">—</b></div>
+            <div><span>PID winws2</span><b id="set-pid">—</b></div>
+            <div><span>Память ZapTune</span><b id="set-perf-mem">—</b></div>
+            <div><span>Нагрузка CPU</span><b id="set-perf-cpu">—</b></div>
+          </div>
+          <div class="settings-actions">
+            <button class="btn small" id="btn-kill-official">Закрыть официальный Zapret</button>
+            <button class="btn small danger-ghost" id="btn-shutdown">Завершить ZapTune</button>
+          </div>
+        </div>
+
+        <div class="card pad">
+          <div class="card-head">
+            <div><h3>Движок и запуск</h3><p class="card-sub">что использует ZapTune для обхода блокировок</p></div>
+            <span class="tag accent" id="set-engine-tag">winws2</span>
+          </div>
+          <div class="form-grid">
+            <div class="field span-2">
+              <label for="set-engine">Движок</label>
+              <select id="set-engine">
+                <option value="winws2">winws2 — один активный пресет zapret (классический режим)</option>
+                <option value="orchestrator">Оркестратор ZapTune — per-host правила + пул стратегий и переключение при сбоях</option>
+              </select>
+            </div>
+            <div class="field span-2">
+              <label>Автозапуск запрета при открытии ZapTune</label>
+              <label class="switch inline"><input type="checkbox" id="set-auto-apply"><span class="slider"></span><span class="switch-label" id="set-auto-apply-label">включён</span></label>
+            </div>
+          </div>
+          <div class="warp-placeholder" style="margin-top:14px">
+            <div class="warp-row"><span>Обновления ZapTune</span><button class="btn small" id="btn-update-check">Проверить обновления</button></div>
+            <div class="warp-row" id="update-row" hidden><span class="muted" id="update-result">—</span><button class="btn small primary" id="btn-update-open" hidden>Открыть релиз</button></div>
+          </div>
+          <p class="muted small" id="update-repo" style="margin-top:10px"></p>
+        </div>
+
+        <div class="card pad" id="autostart-card">
+          <div class="card-head">
+            <div><h3>Автозагрузка при входе в Windows</h3><p class="card-sub">задача планировщика «ZapTune Autostart»</p></div>
+            <span class="tag" id="autostart-tag">выключена</span>
+          </div>
+          <p class="muted">При входе в Windows ZapTune запустится в фоне без окна (с правами администратора), применит сохранённую стратегию, включит мониторинг, автозапуск Telegram-прокси и DNS, если они включены. Повторный запуск ZapTune.exe просто откроет окно уже работающего приложения.</p>
+          <div class="warp-placeholder">
+            <div class="warp-row">
+              <span>Включить автозагрузку</span>
+              <label class="switch"><input type="checkbox" id="autostart-toggle"><span class="slider"></span></label>
+            </div>
+            <div class="warp-row"><span>Команда задачи</span><span class="muted" id="autostart-cmd">—</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="card-head">
+          <div><h3>Стратегии-кандидаты</h3><p class="card-sub">свои пресеты из папки presets, ваши by tryapochka из presets\winws2, Flowseal 2.0.0 (.bat), официальные пресеты Flowseal 1.10.3 и встроенные ALL TCP &amp; UDP из winws2_builtin</p></div>
+          <span class="tag" id="set-cand-count">0</span>
+        </div>
+        <div class="cand-list" id="set-candidates"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

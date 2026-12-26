@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+build/
+build_installer/
+build_payload/
+dist/
+data/
+data_sim/
+warp_bin/sing-box.exe
+warp_bin/sing-box.LICENSE.txt
+*.spec
+*.log
