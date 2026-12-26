@@ -84,6 +84,8 @@ NOTICE = """ZapTune runtime (собственная копия открытых 
 * dnscrypt-proxy.exe — dnscrypt-proxy (DNSCrypt/dnscrypt-proxy, лицензия ISC,
   текст в exe\\dnscrypt-proxy.LICENSE.txt).
 * Пресеты «by tryapochka*» — пользовательские пресеты из комплекта автора.
+* runtime\\orchestra\\ — официальный orchestra runtime (конфигурация оркестратора Zapret:
+  orchestra.runtime.txt, whitelist.txt, hints.tsv и др.), bol-van/zapret (MIT).
 """
 
 
@@ -141,6 +143,20 @@ def build(src: Path) -> int:
         shutil.copy2(prov, DST / "system" / "dns_provider_addresses.json")
     else:
         missing.append("system/dns_provider_addresses.json")
+    # официальный orchestra runtime (шаблон + данные) для движка «Оркестратор Zapret»
+    orc_dst = APP_DIR / "runtime" / "orchestra"
+    orc_src_rt = src / "user" / "lua" / "orchestra.runtime.txt"
+    orc_src_dir = src / "user" / "orchestra"
+    if orc_src_rt.is_file():
+        orc_dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(orc_src_rt, orc_dst / "orchestra.runtime.txt")
+        wl = src / "user" / "lua" / "whitelist.txt"
+        if wl.is_file():
+            shutil.copy2(wl, orc_dst / "whitelist.txt")
+        for name in ("hints.tsv", "hints.json", "skip-pass.txt", "site_apps.json", "closed-ips.txt", "redirects.json"):
+            f = orc_src_dir / name
+            if f.is_file():
+                shutil.copy2(f, orc_dst / name)
     (DST / "README_RUNTIME.txt").write_text(NOTICE, encoding="utf-8")
     total = sum(f.stat().st_size for f in DST.rglob("*") if f.is_file())
     files = sum(1 for f in DST.rglob("*") if f.is_file())

@@ -22,13 +22,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import orch
+import orchestra
 
 try:
     import psutil
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.2"
+APP_VERSION = "1.4.3"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -157,8 +158,8 @@ FULL_PROBES = [
     _tcp("x", "X (Twitter)", "https://x.com/", "blocked", False, 0.7),
     _tcp("wikipedia", "Wikipedia", "https://www.wikipedia.org/", "blocked", False, 0.7),
     _tcp("rutracker", "RuTracker", "https://rutracker.org/", "blocked", False, 0.7),
-    _tcp("wot_site", "Мир танков (сайт)", "https://worldoftanks.ru/", "blocked", True, 0.9),
-    _tcp("wot_tanki", "Мир танков (Lesta/tanki.su)", "https://tanki.su/", "blocked", False, 0.8),
+    _tcp("wot_site", "Мир танков (сайт)", "https://worldoftanks.ru/", "blocked", False, 0.8),
+    _tcp("wot_tanki", "Мир танков (Lesta/tanki.su)", "https://tanki.su/", "blocked", False, 0.7),
     _tcp("wot_lesta", "Мир танков (Lesta.ru)", "https://lesta.ru/", "blocked", False, 0.6),
     _tcp("github", "GitHub", "https://github.com/", "normal", True, 0.8),
     _tcp("yandex", "Яндекс", "https://ya.ru/", "normal", True, 0.8),
@@ -603,11 +604,21 @@ class RealWinws:
         except Exception:
             return ""
 
+    def _vpn_udp_ports(self) -> list:
+        cb = getattr(self, "vpn_ports_cb", None)
+        if cb is None:
+            return []
+        try:
+            return [int(p) for p in (cb() or []) if str(p).isdigit()]
+        except Exception:
+            return []
+
     def start(self, preset_path: Path, cid: str, cand: dict | None = None, overrides=None):
         kind = (cand or {}).get("kind") or "preset"
         exe = self.exe
         workdir = self.zapret_dir
         cfg_path = CONFIG_DIR / f"{cid}.txt"
+        vpn_ports = self._vpn_udp_ports()
         try:
             if kind == "flowseal2":
                 fs2 = flowseal2_dir()
@@ -616,19 +627,23 @@ class RealWinws:
                 exe = fs2 / "bin" / "winws2.exe"
                 workdir = fs2 / "bin"
                 base_args = parse_flowseal2_bat(preset_path, fs2_dir=fs2)
-                if overrides:
+                if overrides or vpn_ports:
+                    composed = orch.compose_config(base_args, overrides or [])
+                    if vpn_ports:
+                        composed = orch.exclude_udp_ports(composed, vpn_ports, cwd=workdir, out_dir=CONFIG_DIR)
                     cfg_path.parent.mkdir(parents=True, exist_ok=True)
-                    cfg_path.write_text(orch.format_config(orch.compose_config(base_args, overrides)),
-                                        encoding="utf-8", newline="\n")
+                    cfg_path.write_text(orch.format_config(composed), encoding="utf-8", newline="\n")
                     cfg = cfg_path
                 else:
                     cfg = transform_flowseal2_bat(preset_path, cfg_path, fs2_dir=fs2)
             else:
-                if overrides:
+                if overrides or vpn_ports:
                     base_args = orch.read_preset_args(preset_path)
+                    composed = orch.compose_config(base_args, overrides or [])
+                    if vpn_ports:
+                        composed = orch.exclude_udp_ports(composed, vpn_ports, cwd=workdir, out_dir=CONFIG_DIR)
                     cfg_path.parent.mkdir(parents=True, exist_ok=True)
-                    cfg_path.write_text(orch.format_config(orch.compose_config(base_args, overrides)),
-                                        encoding="utf-8", newline="\n")
+                    cfg_path.write_text(orch.format_config(composed), encoding="utf-8", newline="\n")
                     cfg = cfg_path
                 else:
                     cfg = transform_preset(preset_path, cfg_path)
@@ -682,6 +697,44 @@ class RealWinws:
         self.proc = None
         self.pid = None
 
+    def start_orchestra(self, cfg_path: Path):
+        """Запуск официального оркестратора Zapret (winws2 @orchestra.runtime.txt)."""
+        exe = self.exe
+        if not exe.is_file():
+            return False, f"не найден {exe}"
+        if not Path(cfg_path).is_file():
+            return False, f"не найден конфиг оркестратора: {cfg_path}"
+        if self.official_gui_running():
+            self.kill_official()
+        self.kill_winws()
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            logf = open(self.log_path, "wb")
+        except Exception:
+            logf = subprocess.DEVNULL
+        flags = 0x08000000 if os.name == "nt" else 0
+        try:
+            p = subprocess.Popen([str(exe), "@" + str(cfg_path)], cwd=str(self.zapret_dir),
+                                 stdout=logf, stderr=subprocess.STDOUT, creationflags=flags)
+        except Exception as e:  # noqa: BLE001
+            return False, f"не удалось запустить winws2 (оркестратор): {e}"
+        finally:
+            try:
+                if logf is not subprocess.DEVNULL:
+                    logf.close()
+            except Exception:
+                pass
+        self.exe_used = str(exe)
+        self.proc = p
+        self.pid = p.pid
+        time.sleep(1.1)
+        if p.poll() is not None:
+            err = self.log_tail() or f"winws2 завершился с кодом {p.returncode}"
+            self.proc = None
+            self.pid = None
+            return False, err
+        return True, ""
+
 
 class FakeWinws:
     simulate = True
@@ -712,6 +765,13 @@ class FakeWinws:
         self.last_overrides = overrides or []
         return True, ""
 
+    def start_orchestra(self, cfg_path: Path):
+        self.pid = 10000 + (abs(hash("orchestra")) % 5000)
+        self.proc = None
+        self.active = "orchestra"
+        self.last_overrides = []
+        return True, ""
+
     def stop_ours(self):
         self.pid = None
         self.proc = None
@@ -723,6 +783,7 @@ class FakeWinws:
 
 # Порядок важен: проверяется первое вхождение подстроки.
 SIM_QUALITY = {
+    "orchestra": 0.95,  # официальный оркестратор Zapret (исправленный orchestra runtime)
     "v3_hybrid": 0.99,
     "tryapochka_v3_optimized": 0.96,
     "tryapochka_v3": 0.98,
@@ -867,6 +928,11 @@ class Engine:
         self.autostart = AutostartManager(log_cb=self.add_log, simulate=simulate)
         self.warp = WarpManager(DATA_DIR, log_cb=self.add_log, simulate=simulate,
                                 app_dir=APP_DIR, resource_dir=RESOURCE_DIR)
+        # winws2 не должен перехватывать UDP-порт endpoint'а активного WARP/Amnezia-туннеля
+        try:
+            self.winws.vpn_ports_cb = self._active_vpn_udp_ports
+        except Exception:
+            pass
         self.last_update = None
         self.update_progress = {"running": False, "stage": "", "percent": 0, "downloaded": 0, "total": 0,
                                 "message": "", "error": "", "version": ""}
@@ -1187,6 +1253,11 @@ class Engine:
             pass
         snap["orchestrator"]["hosts"] = hosts
         try:
+            snap["orchestrator"]["official"] = (snap["settings"].get("engine_mode") == "orchestrator")
+            snap["orchestrator"]["config"] = self.state["orchestrator"].get("config", "")
+        except Exception:
+            pass
+        try:
             with self._host_lock:
                 snap["orchestrator"]["host_tuning"] = copy.deepcopy(self._host_status)
         except Exception:
@@ -1210,6 +1281,8 @@ class Engine:
 
     # ---------- lifecycle ----------
     def _default_start_candidate(self):
+        if self.state["settings"].get("engine_mode") == "orchestrator":
+            return "orchestra"
         for cid in ("v3_hybrid",):
             if self._cand(cid):
                 return cid
@@ -1225,9 +1298,14 @@ class Engine:
                 auto = bool(self.state["settings"].get("auto_apply_on_start", True))
                 active = self.state["status"]["active_id"]
             if auto:
-                target = active if (active and self._cand(active)) else self._default_start_candidate()
+                mode = self.state["settings"].get("engine_mode") or "winws2"
+                if mode == "orchestrator":
+                    target = "orchestra"
+                else:
+                    target = active if (active and self._cand(active)) else self._default_start_candidate()
                 if target:
-                    if not self.simulate and self.winws.is_running() and active == target:
+                    if (not self.simulate and target != "orchestra" and self.winws.is_running()
+                            and active == target):
                         self.add_log("info", "Автозапуск запрета: winws2 уже активен с этой стратегией")
                     else:
                         threading.Thread(target=self._startup_apply, args=(target,), daemon=True).start()
@@ -1254,8 +1332,9 @@ class Engine:
             self.add_log("warn", f"Автозапуск WARP split tunneling не удался: {e}")
 
     def _startup_apply(self, cid):
-        cand = self._cand(cid)
-        self.add_log("info", f"Автозапуск запрета: применяю «{cand['name'] if cand else cid}»…")
+        cand = self._cand(cid) if cid != "orchestra" else None
+        name = "Оркестратор Zapret (официальный)" if cid == "orchestra" else (cand["name"] if cand else cid)
+        self.add_log("info", f"Автозапуск запрета: применяю «{name}»…")
         ok, err = self.apply_candidate(cid, reason="startup")
         if not ok:
             self.add_log("err", f"Не удалось применить стратегию при запуске: {err}")
@@ -1537,6 +1616,10 @@ class Engine:
             orch["active"] = False
             return
         orch["active"] = True
+        if cid == "orchestra":
+            # официальный оркестратор: пул пресетов не используется
+            orch["locked"] = False
+            return
         cand = self._cand(cid) if cid else None
         pool_ids = [p["id"] for p in orch.get("pool") or []]
         keep = reason == "orchestrator" and cid in pool_ids
@@ -1582,24 +1665,39 @@ class Engine:
     def set_engine_mode(self, mode: str):
         if mode not in ("winws2", "orchestrator"):
             return False, "Неизвестный движок"
+        apply_after = None
         with self.lock:
             old = self.state["settings"].get("engine_mode")
             self.state["settings"]["engine_mode"] = mode
             orch = self.state["orchestrator"]
             orch["mode"] = mode
+            active = self.state["status"].get("active_id")
             if mode == "orchestrator":
                 orch["active"] = True
-                cid = self.state["status"]["active_id"]
-                self._orch_build_pool(active_id=cid)
-                self._orch_journal("enable", pool=[p["id"] for p in orch["pool"]])
-                self.add_log("ok", "Движок: включён Оркестратор ZapTune (пул стратегий: %d)" % len(orch["pool"]))
+                orch["locked"] = False
+                self._orch_journal("enable", official=True)
+                self.add_log("ok", "Движок: выбран официальный Оркестратор Zapret (orchestra runtime с исправлениями)")
+                self.state["status"]["active_id"] = "orchestra"
+                if old != "orchestrator" and self.allow_control and (
+                        self.state["settings"].get("auto_apply_on_start", True) or active):
+                    apply_after = "orchestra"
             else:
                 orch["active"] = False
                 self._orch_journal("disable")
                 self.add_log("info", "Движок: winws2 (классический режим)")
+                if active == "orchestra":
+                    best = self._best_tuned_candidate() or self._default_start_candidate()
+                    self.state["status"]["active_id"] = best
+                    if old == "orchestrator" and self.allow_control and best:
+                        apply_after = best
             if old != mode and self.state["settings"].get("monitor_enabled"):
                 self.state["monitor"]["next_check"] = time.time() + 1.5
         self._persist()
+        if apply_after:
+            if apply_after == "orchestra":
+                self._apply_official_orchestra(reason="mode")
+            else:
+                self.apply_candidate(apply_after, reason="mode")
         return True, ""
 
     def check_updates(self):
@@ -1612,6 +1710,111 @@ class Engine:
         self.last_update = res
         self.add_log("info", "Обновления: " + str(res.get("message") or ""))
         return res
+
+    # ---------- официальный оркестратор Zapret (orchestra runtime) ----------
+    def _active_vpn_udp_ports(self) -> list:
+        try:
+            return self.warp.vpn_udp_ports()
+        except Exception:
+            return []
+
+    def on_vpn_changed(self, reason: str = "vpn"):
+        """VPN включили/выключили или сменили профиль — перезапустить активный движок,
+        чтобы фильтры WinDivert исключили (или вернули) UDP-порт endpoint'а туннеля."""
+        with self.lock:
+            if self.simulate or not self.allow_control:
+                return False, ""
+            if self.state["tuning"]["running"] or getattr(self, "_host_running", False):
+                return False, ""
+            if self.state["status"].get("engine_off"):
+                return False, ""
+            active = self.state["status"].get("active_id")
+            if not active:
+                return False, ""
+            mode = self.state["settings"].get("engine_mode") or "winws2"
+        if active == "orchestra" or mode == "orchestrator":
+            return self._apply_official_orchestra(reason=reason)
+        if self._cand(active):
+            return self.apply_candidate(active, reason=reason)
+        return False, ""
+
+    def _orchestra_template_dir(self):
+        try:
+            return orchestra.template_dir(APP_DIR, RESOURCE_DIR)
+        except Exception:
+            return None
+
+    def _best_tuned_candidate(self):
+        with self.lock:
+            done = [r for r in self.state["tuning"]["results"]
+                    if r.get("status") == "done" and r.get("score") is not None and self._cand(r["id"])]
+        if not done:
+            return None
+        done.sort(key=lambda r: (-(r.get("rank") if r.get("rank") is not None else -999.0),
+                                 -float(r.get("score") or 0)))
+        return done[0]["id"]
+
+    def _apply_official_orchestra(self, reason: str = "manual", baseline=None):
+        """Запустить официальный оркестратор Zapret (winws2 @data/orchestra/orchestra.runtime.txt)."""
+        tdir = self._orchestra_template_dir()
+        if tdir is None:
+            return False, "не найден шаблон официального оркестратора (runtime/orchestra)"
+        work = DATA_DIR / "orchestra"
+        try:
+            ports = self._active_vpn_udp_ports()
+            cfg, err = orchestra.generate(tdir, work, self.zapret_dir, exclude_udp_ports=ports)
+            if cfg is None:
+                return False, err or "ошибка генерации orchestra runtime"
+        except Exception as e:  # noqa: BLE001
+            return False, f"ошибка сборки orchestra runtime: {e}"
+        if not self.simulate:
+            if self.winws.official_gui_running():
+                self.winws.kill_official()
+                self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+            ok, err = self.winws.start_orchestra(cfg)
+            if not ok:
+                self.add_log("err", f"Не удалось запустить оркестратор Zapret: {err[:200]}")
+                return False, err
+            threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+        else:
+            self.winws.start_orchestra(cfg)
+        if baseline is None:
+            best = self._best_tuned_candidate()
+            if best:
+                with self.lock:
+                    for r in self.state["tuning"]["results"]:
+                        if r.get("id") == best and r.get("score") is not None:
+                            baseline = r["score"]
+                            break
+        with self.lock:
+            self.state["status"]["active_id"] = "orchestra"
+            self.state["status"]["engine_off"] = False
+            self.state["status"]["mode"] = "monitoring" if self.state["settings"]["monitor_enabled"] else "idle"
+            self.state["monitor"]["consecutive_bad"] = 0
+            self.state["monitor"]["degraded_reason"] = ""
+            self.state["monitor"]["last_check"] = None
+            self.state["monitor"]["last_result"] = {}
+            self.state["monitor"]["probes"] = []
+            self.state["monitor"]["next_check"] = time.time() + (2.0 if baseline is not None else 0.5)
+            if baseline is not None:
+                self.state["monitor"]["baseline"] = float(baseline)
+                self.state["monitor"]["score"] = float(baseline)
+                self.state["monitor"]["health"] = float(baseline)
+            orch = self.state["orchestrator"]
+            orch["active"] = True
+            orch["mode"] = "orchestrator"
+            orch["candidate"] = "orchestra"
+            orch["locked"] = False
+            orch["config"] = str(cfg)
+            self._orch_journal("orch_start", reason=reason, vpn_ports=ports)
+        suffix = {"manual": " (вручную)", "tune": " (автоподбор)", "auto": " (авто)",
+                  "startup": " (при запуске)", "mode": " (смена движка)",
+                  "vpn": " (обновление фильтров VPN)"}.get(reason, "")
+        self.add_log("ok", f"Активная стратегия: «Оркестратор Zapret (официальный)»{suffix}")
+        if ports:
+            self.add_log("info", f"Оркестратор: UDP-порт(ы) VPN {', '.join(str(p) for p in ports)} исключены из перехвата winws2")
+        self._persist()
+        return True, ""
 
     # ---------- самообновление ----------
     def _set_update_progress(self, **kw):
@@ -1752,13 +1955,19 @@ class Engine:
                 return False, "Идёт автоподбор — дождитесь завершения"
             if self._host_running:
                 return False, "Идёт подбор для хоста — дождитесь завершения"
-            cid = self.state["status"].get("active_id") or self._default_start_candidate()
-            cand = self._cand(cid) if cid else None
-        if not cand:
+            if self.state["settings"].get("engine_mode") == "orchestrator":
+                cid = "orchestra"
+                cand = None
+            else:
+                cid = self.state["status"].get("active_id")
+                if not cid or not self._cand(cid):
+                    cid = self._default_start_candidate()
+                cand = self._cand(cid) if cid else None
+        if cid != "orchestra" and not cand:
             return False, "Нет доступной стратегии для запуска"
         ok, err = self.apply_candidate(cid, reason="manual")
         if ok:
-            self.add_log("ok", f"Движок запущен: «{cand['name']}»")
+            self.add_log("ok", f"Движок запущен: «{'Оркестратор Zapret (официальный)' if cid == 'orchestra' else cand['name']}»")
         return ok, err
 
     def stop_engine(self):
@@ -2053,6 +2262,9 @@ class Engine:
             return False, "Некорректный порт"
         if not self.allow_control:
             return False, "Нужны права администратора"
+        if self.state["settings"].get("engine_mode") == "orchestrator":
+            return False, ("Per-host подбор доступен в режиме движка winws2: официальный оркестратор Zapret "
+                           "сам выбирает стратегии по хостам")
         with self.lock:
             if self.state["tuning"]["running"]:
                 return False, "Сейчас идёт общий автоподбор — дождитесь завершения"
@@ -2122,6 +2334,8 @@ class Engine:
     def _host_monitor_worker(self, settings: dict):
         """Периодическая проверка хостов с per-host правилами; при сбое — переподбор правила."""
         try:
+            if self.state["settings"].get("engine_mode") == "orchestrator":
+                return  # в режиме официального оркестратора per-host правила не используются
             with self.lock:
                 hosts = [copy.deepcopy(o) for o in self.orch_hosts.values()]
             base = self._orch_base_cand()
@@ -2211,9 +2425,17 @@ class Engine:
                 return False, "Сейчас идёт подбор"
             if getattr(self, "_host_running", False):
                 return False, "Идёт подбор для хоста — дождитесь завершения"
-            cand = self._cand(cid)
-            if not cand:
-                return False, "Кандидат не найден"
+            if (self.state["settings"].get("engine_mode") or "winws2") == "orchestrator":
+                # движок — официальный оркестратор Zapret: вместо пресета запускаем orchestra runtime
+                official = True
+            else:
+                official = False
+            if not official:
+                cand = self._cand(cid)
+                if not cand:
+                    return False, "Кандидат не найден"
+        if official:
+            return self._apply_official_orchestra(reason=reason, baseline=baseline)
         overrides = self._active_overrides(cand)
         if not self.simulate:
             if self.winws.official_gui_running():
@@ -2252,7 +2474,8 @@ class Engine:
             self._orch_on_apply(cid, reason, baseline)
         self.add_log("ok", f"Активная стратегия: «{cand['name']}»" +
                      (" (вручную)" if reason == "manual" else " (автоподбор)" if reason in ("tune", "auto") else
-                      " (оркестратор)" if reason == "orchestrator" else " (при запуске)" if reason == "startup" else ""))
+                      " (оркестратор)" if reason == "orchestrator" else " (при запуске)" if reason == "startup" else
+                      " (обновление фильтров VPN)" if reason == "vpn" else ""))
         self._persist()
         return True, ""
 
@@ -2342,6 +2565,7 @@ class Engine:
         if engine_off:
             return  # движок остановлен вручную — никаких проверок и перезапусков, пока не включат обратно
         if (self.allow_control and not tuning_running and settings.get("monitor_enabled")
+                and settings.get("engine_mode") != "orchestrator"
                 and self.orch_hosts and now >= float(self.state["monitor"].get("host_next") or 0)):
             with self.lock:
                 self.state["monitor"]["host_next"] = now + max(20, int(settings.get("monitor_interval", 45)))
@@ -2365,18 +2589,27 @@ class Engine:
                 return
             # если winws2 неожиданно упал — перезапускаем активную стратегию
             if not self.simulate and not self.winws.is_running():
-                cand = self._cand(active)
-                if cand:
-                    self.add_log("warn", "winws2 не запущен — перезапускаю активную стратегию")
-                    ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand,
-                                               overrides=self._active_overrides(cand) or None)
+                if active == "orchestra" or settings.get("engine_mode") == "orchestrator":
+                    self.add_log("warn", "winws2 не запущен — перезапускаю официальный оркестратор Zapret")
+                    ok, err = self._apply_official_orchestra(reason="auto", baseline=self.state["monitor"].get("baseline"))
                     if not ok:
-                        self.add_log("err", f"Перезапуск не удался: {err[:160]}")
+                        self.add_log("err", f"Перезапуск не удался: {str(err)[:160]}")
                         with self.lock:
                             self.state["monitor"]["next_check"] = now + 5
                         return
+                else:
+                    cand = self._cand(active)
+                    if cand:
+                        self.add_log("warn", "winws2 не запущен — перезапускаю активную стратегию")
+                        ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand,
+                                                   overrides=self._active_overrides(cand) or None)
+                        if not ok:
+                            self.add_log("err", f"Перезапуск не удался: {err[:160]}")
+                            with self.lock:
+                                self.state["monitor"]["next_check"] = now + 5
+                            return
             if self.simulate:
-                cand = self._cand(active) or {"id": "x"}
+                cand = self._cand(active) or {"id": "orchestra" if active == "orchestra" else "x"}
                 # при симуляции немного «ломаем» одну из лучших стратегий через некоторое время
                 probes = self._simulate_probes(cand)
                 if settings.get("_sim_degrade"):
@@ -2426,21 +2659,24 @@ class Engine:
                 consecutive = mon["consecutive_bad"]
                 cooldown_ok = time.time() >= mon.get("cooldown_until", 0)
                 orch_mode = settings.get("engine_mode") == "orchestrator"
-                # Оркестратор: хорошая проверка фиксирует текущую стратегию
+                # Хорошая проверка после сбоя — снимаем подозрение, фиксируем «канал в норме»
                 if (orch_mode and not bad and self.state["orchestrator"].get("active")
                         and not self.state["orchestrator"].get("locked")):
                     self.state["orchestrator"]["locked"] = True
                     self._orch_journal("locked", id=active, score=sc["score"])
-                    self.add_log("ok", f"Оркестратор: стратегия подтверждена (оценка {sc['score']}) — фиксирую как рабочую")
+                    self.add_log("ok", f"Оркестратор Zapret: канал в норме (оценка {sc['score']})")
             if bad:
                 self.add_log("warn", f"Мониторинг: деградация ({'; '.join(bad_reasons)}) [{consecutive}/2]")
-                if orch_mode and consecutive == 1 and settings.get("auto_retune", True):
-                    # быстрый повтор, чтобы отличить случайный сбой от реальной поломки стратегии
+                if consecutive == 1 and settings.get("auto_retune", True):
+                    # Перепроверка только через минуту: одиночный обрыв связи (или кратковременный сбой
+                    # сервиса) не должен запускать переподбор/переключение стратегии.
                     with self.lock:
-                        self.state["monitor"]["next_check"] = time.time() + 4.0
-                        self.state["orchestrator"]["locked"] = False
-                        self._orch_journal("suspect", id=active, reason="; ".join(bad_reasons)[:160])
-                    self.add_log("warn", "Оркестратор: первая плохая проверка — перепроверяю через 4 с")
+                        self.state["monitor"]["next_check"] = time.time() + 60.0
+                        if orch_mode:
+                            self.state["orchestrator"]["locked"] = False
+                            self._orch_journal("suspect", id=active, reason="; ".join(bad_reasons)[:160])
+                    self.add_log("warn", "Похоже на разовый сбой — перепроверю соединение через 60 с; "
+                                         "переподбор/переключение запущу только если сбой подтвердится")
                     self._persist()
                     return
             if consecutive >= 2 and settings.get("auto_retune", True) and not self._cancel_tuning.is_set():
@@ -2454,15 +2690,16 @@ class Engine:
                     self._persist()
                     return
                 if orch_mode:
-                    if self._orch_try_switch(bad_reasons):
-                        self._persist()
-                        return
+                    # Официальный оркестратор Zapret: заново запускаем orchestra runtime (он сам
+                    # переберёт стратегии для хостов), но не чаще раза в 5 минут.
                     if cooldown_ok:
                         with self.lock:
-                            self._orch_journal("pool_exhausted", id=active)
-                            self.state["orchestrator"]["retunes"] += 1
-                        self.add_log("warn", "Оркестратор: пул стратегий исчерпан — запускаю полный переподбор")
-                        self.start_tuning(reason="auto")
+                            self.state["monitor"]["cooldown_until"] = time.time() + 300
+                            self._orch_journal("orch_restart", reason="; ".join(bad_reasons)[:160])
+                        self.add_log("warn", "Оркестратор Zapret: деградация подтверждена (после перепроверки через минуту) — "
+                                             "перезапускаю официальный оркестратор")
+                        self._apply_official_orchestra(reason="auto", baseline=self.state["monitor"].get("baseline"))
+                        self._persist()
                         return
                 elif cooldown_ok:
                     self.add_log("warn", "Подтверждённая деградация — запускаю фоновый переподбор")

@@ -115,6 +115,7 @@
   }
 
   function candName(s, id) {
+    if (id === "orchestra") return "Оркестратор Zapret (официальный)";
     const c = (s.candidates || []).find((x) => x.id === id);
     return c ? c.name : id || "—";
   }
@@ -219,6 +220,10 @@
     let desc;
     if (tun.running) {
       desc = `Идёт подбор: проверяется «${tun.current_name || "…"}» (${tun.current_index + 1} из ${tun.total || "?"}). Стратегия будет применена автоматически.`;
+    } else if (st.active_id === "orchestra" && s.settings.engine_mode === "orchestrator") {
+      desc = s.settings.monitor_enabled
+        ? `Официальный оркестратор Zapret активен. Фоновый контроль каждые ${s.settings.monitor_interval} с: при сбое — перепроверка через 60 с, при подтверждённой деградации оркестратор перезапускается (не чаще раза в 5 минут).`
+        : "Официальный оркестратор Zapret активен. Фоновый контроль выключен — включите его на вкладке «Мониторинг».";
     } else if (st.active_id) {
       desc = s.settings.monitor_enabled
         ? `Стратегия активна. Фоновый контроль каждые ${s.settings.monitor_interval} с${s.settings.auto_retune ? ", при деградации — автоматический переподбор" : ""}.`
@@ -242,7 +247,7 @@
       if (s.settings.auto_retune) chips.push(`<span class="chip accent"><i class="dot"></i>Автопереподбор</span>`);
     }
     if (st.engine_off) chips.push(`<span class="chip bad"><i class="dot"></i>Движок остановлен</span>`);
-    if (s.settings.engine_mode === "orchestrator") chips.push(`<span class="chip accent"><i class="dot"></i>Движок: Оркестратор</span>`);
+    if (s.settings.engine_mode === "orchestrator") chips.push(`<span class="chip accent"><i class="dot"></i>Движок: Оркестратор Zapret</span>`);
     if (s.tgproxy && s.tgproxy.running) chips.push(`<span class="chip"><i class="dot"></i>Telegram-прокси</span>`);
     if (s.warp && s.warp.split && s.warp.split.running) chips.push(`<span class="chip"><i class="dot"></i>${(s.warp.config && s.warp.config.provider === "amnezia") ? "Amnezia split" : "WARP split"}</span>`);
     if (s.voice_guard && s.voice_guard.enabled !== false && s.voice_guard.active) chips.push(`<span class="chip warn"><i class="dot"></i>Звонок Discord — автопереподбор отложен</span>`);
@@ -532,7 +537,10 @@
 
     const cd = $("mon-cooldown");
     if (mon.cooldown_until && mon.cooldown_until > now) cd.textContent = `Повторный автопереподбор возможен через ${Math.ceil(mon.cooldown_until - now)} с`;
-    else cd.textContent = s.settings.auto_retune && set.monitor_enabled ? "После двух плохих проверок подряд запустится переподбор" : "";
+    else if (s.settings.auto_retune && set.monitor_enabled) cd.textContent = (set.engine_mode === "orchestrator")
+      ? "При сбое — перепроверка через 60 с; при подтверждении оркестратор Zapret перезапустится (не чаще раза в 5 минут)"
+      : "При сбое — перепроверка через 60 с; при подтверждении запустится переподбор стратегий";
+    else cd.textContent = "";
 
     // защита звонков Discord
     const vg = s.voice_guard || {};
@@ -579,12 +587,15 @@
 
   function orchEventText(e, s) {
     switch (e.ev) {
-      case "enable": return `Оркестратор включён · пул: ${(e.pool || []).length} стратегий`;
-      case "disable": return "Оркестратор выключен (режим winws2)";
+      case "enable": return "Оркестратор Zapret (официальный) включён";
+      case "disable": return "Оркестратор Zapret выключен (режим winws2)";
+      case "orch_start": return `Официальный оркестратор Zapret запущен (${e.reason || ""})${e.vpn_ports && e.vpn_ports.length ? " · UDP-порт(ы) VPN " + e.vpn_ports.join(", ") + " исключены из перехвата winws2" : ""}`;
+      case "orch_restart": return `Деградация подтверждена — перезапуск оркестратора Zapret: ${e.reason || ""}`;
+      case "voice_defer": return `Звонок Discord активен — перезапуск оркестратора отложен (${e.reason || ""})`;
       case "pool": return `Пул обновлён (${e.reason || ""}): ${(e.items || []).map((id) => candName(s, id)).join(", ")}`;
       case "active": return `Активная стратегия: «${e.name || candName(s, e.id)}» (${e.reason || ""})${e.score != null ? " · оценка " + Math.round(e.score) : ""}`;
-      case "locked": return `Стратегия «${candName(s, e.id)}» подтверждена (оценка ${e.score}) — зафиксирована`;
-      case "suspect": return `Первая плохая проверка «${candName(s, e.id)}»: ${e.reason || ""}`;
+      case "locked": return e.id === "orchestra" ? `Оркестратор Zapret: канал в норме (оценка ${e.score})` : `Стратегия «${candName(s, e.id)}» подтверждена (оценка ${e.score}) — зафиксирована`;
+      case "suspect": return e.id === "orchestra" ? `Плохая проверка оркестратора Zapret: ${e.reason || ""} — перепроверка через 60 с` : `Первая плохая проверка «${candName(s, e.id)}»: ${e.reason || ""} — перепроверка через 60 с`;
       case "switch": return `Переключение: «${candName(s, e.frm)}» → «${e.to_name || candName(s, e.to)}»${e.score != null ? " (оценка " + Math.round(e.score) + ")" : ""} · ${e.reason || ""}`;
       case "pool_exhausted": return "Пул стратегий исчерпан — запущен полный переподбор";
       case "host_start": return `Per-host: подбор для ${e.host}${e.port && e.port !== 443 ? ":" + e.port : ""}${e.auto ? " (авто)" : ""}`;
@@ -604,31 +615,38 @@
     const on = mode === "orchestrator";
     const tag = $("orch-tag");
     if (!on) { tag.className = "tag"; tag.textContent = "выключен · winws2"; }
-    else if (o.locked) { tag.className = "tag ok"; tag.textContent = "стратегия зафиксирована"; }
-    else { tag.className = "tag accent"; tag.textContent = "активен"; }
+    else if (!s.status.active_id || s.status.active_id !== "orchestra") { tag.className = "tag warn"; tag.textContent = "официальный · не запущен"; }
+    else if (o.locked) { tag.className = "tag ok"; tag.textContent = "канал в норме"; }
+    else { tag.className = "tag accent"; tag.textContent = "официальный · активен"; }
     const line = $("orch-status");
     if (!on) {
       line.className = "status-line";
-      line.textContent = "Оркестратор выключен: ZapTune использует классический режим winws2 (один активный пресет + переподбор после двух плохих проверок). Включите «Оркестратор ZapTune» в разделе «Настройки → Движок и запуск».";
-    } else if (!s.status.active_id) {
+      line.textContent = "Оркестратор Zapret выключен: ZapTune использует классический режим winws2 (один активный пресет + повторная проверка через минуту и переподбор после подтверждённой деградации). Включите «Оркестратор Zapret (официальный)» в разделе «Настройки → Движок и запуск».";
+    } else if (!s.status.active_id || s.status.active_id !== "orchestra") {
       line.className = "status-line warn";
-      line.textContent = "Оркестратор включён, но активная стратегия ещё не выбрана — запустите автоподбор или примените стратегию.";
+      line.textContent = "Оркестратор Zapret включён, но ещё не запущен — нажмите «Запустить движок» или примените любую стратегию.";
     } else if (o.locked) {
       line.className = "status-line ok";
-      line.textContent = `Стратегия «${candName(s, s.status.active_id)}» подтверждена и зафиксирована. При подтверждённой деградации оркестратор переключится на следующую из пула (переключений: ${o.switches || 0}).`;
+      line.textContent = "Официальный orchestra runtime работает: канал в норме. При подтверждённой деградации (после перепроверки через минуту) оркестратор будет перезапущен, но не чаще раза в 5 минут. Исправления ZapTune: Roblox — проверенные TCP/UDP-правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass, UDP-порт VPN (WARP/Amnezia) не перехватывается.";
     } else {
-      line.className = "status-line warn";
-      line.textContent = `Проверяется «${candName(s, s.status.active_id)}»: при первом сбое — быстрая перепроверка через 4 с, при втором — переключение на следующую стратегию из пула (переключений: ${o.switches || 0}).`;
+      line.className = "status-line";
+      line.textContent = "Официальный orchestra runtime работает: для каждого соединения (TLS, HTTP, QUIC, WireGuard, MTPROTO, DNS, TCP…) стратегия подбирается на ходу. Исправления ZapTune: Roblox — проверенные TCP/UDP-правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass, UDP-порт VPN (WARP/Amnezia) не перехватывается.";
     }
     const pool = o.pool || [];
     const poolEl = $("orch-pool");
     const sig = JSON.stringify([mode, pool, s.status.active_id, o.locked, o.pos]);
     if (sig !== ui.orchSig) {
       ui.orchSig = sig;
-      poolEl.innerHTML = pool.length
-        ? pool.map((p, i) => `<div class="orch-item ${p.id === s.status.active_id ? "active" : ""}"><span class="n">${i + 1}</span><span>${esc(candName(s, p.id))}</span><span class="s">${p.score != null ? Math.round(p.score) : "—"}</span></div>`).join("")
-        : `<span class="muted">Пул ещё не сформирован.</span>`;
+      if (on) {
+        poolEl.innerHTML = `<span class="muted">Стратегии перебирает встроенный оркестратор winws2 (runtime/orchestra, ${o.config ? esc(o.config) : "data/orchestra/orchestra.runtime.txt"}); пул пресетов ZapTune в этом режиме не используется, per-host правила отключены.</span>`;
+      } else {
+        poolEl.innerHTML = pool.length
+          ? pool.map((p, i) => `<div class="orch-item ${p.id === s.status.active_id ? "active" : ""}"><span class="n">${i + 1}</span><span>${esc(candName(s, p.id))}</span><span class="s">${p.score != null ? Math.round(p.score) : "—"}</span></div>`).join("")
+          : `<span class="muted">Пул ещё не сформирован.</span>`;
+      }
     }
+    const hostBox = $("orch-host-box");
+    if (hostBox) hostBox.hidden = on;
     const journal = o.journal || [];
     const jsig = journal.length ? `${journal.length}:${journal[journal.length - 1].t}:${s.status.active_id}:${mode}` : "0";
     if (jsig !== ui.orchLogSig) {
@@ -1170,7 +1188,7 @@
     const mode = s.settings.engine_mode || "winws2";
     if (!ui.engineBusy && engSel.value !== mode) engSel.value = mode;
     const etag = $("set-engine-tag");
-    etag.textContent = mode === "orchestrator" ? "Оркестратор" : "winws2";
+    etag.textContent = mode === "orchestrator" ? "Оркестратор Zapret" : "winws2";
     etag.className = "tag " + (mode === "orchestrator" ? "ok" : "accent");
     engSel.disabled = !s.status.can_control || !!ui.engineBusy;
     const aa = $("set-auto-apply");
@@ -1521,7 +1539,7 @@
       ui.engineBusy = true;
       const j = await api("/api/settings", { engine_mode: mode });
       ui.engineBusy = false;
-      if (j.ok) toast(mode === "orchestrator" ? "Движок: Оркестратор ZapTune" : "Движок: winws2", "ok");
+      if (j.ok) toast(mode === "orchestrator" ? "Движок: Оркестратор Zapret (официальный)" : "Движок: winws2", "ok");
       refresh(true);
     });
     $("set-auto-apply").addEventListener("change", async (e) => {

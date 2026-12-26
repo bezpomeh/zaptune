@@ -1,0 +1,967 @@
+--wf-tcp-out=80,443-65535
+--wf-tcp-in=80,443-65535
+--wf-udp-out=1-66,69-136,139-545,548-1899,1901-5352,5354,5356-65535
+--wf-udp-in=1-66,69-136,139-545,548-1899,1901-5352,5354,5356-65535
+--wf-raw-part=@windivert.filter/windivert_part.stun_bidirectional.txt
+--wf-raw-part=@windivert.filter/windivert_part.discord_bidirectional.txt
+--wf-raw-part=@windivert.filter/windivert_part.quic_bidirectional.txt
+--wf-raw-part=@windivert.filter/windivert_part.games_udp_bidirectional.txt
+--ipcache-lifetime=8400
+--ipcache-hostname=1
+--lua-init=@lua/zapret-lib.lua
+--lua-init=@lua/zapret-antidpi.lua
+--lua-init=@lua/zapret-auto.lua
+--lua-init=@lua/custom_funcs.lua
+--lua-init=@lua/custom_diag.lua
+--lua-init=@lua/zapret-multishake.lua
+--lua-init=@lua/fakemultisplit.lua
+--lua-init=@lua/fakemultidisorder.lua
+--lua-init=orchestra=function()end
+--blob=tls_google:@bin/tls_clienthello_www_google_com.bin
+--blob=tls1:@bin/tls_clienthello_1.bin
+--blob=tls2:@bin/tls_clienthello_2.bin
+--blob=tls2n:@bin/tls_clienthello_2n.bin
+--blob=tls3:@bin/tls_clienthello_3.bin
+--blob=tls4:@bin/tls_clienthello_4.bin
+--blob=tls5:@bin/tls_clienthello_5.bin
+--blob=tls6:@bin/tls_clienthello_6.bin
+--blob=tls7:@bin/tls_clienthello_7.bin
+--blob=tls8:@bin/tls_clienthello_8.bin
+--blob=tls9:@bin/tls_clienthello_9.bin
+--blob=tls10:@bin/tls_clienthello_10.bin
+--blob=tls11:@bin/tls_clienthello_11.bin
+--blob=tls12:@bin/tls_clienthello_12.bin
+--blob=tls13:@bin/tls_clienthello_13.bin
+--blob=tls14:@bin/tls_clienthello_14.bin
+--blob=tls17:@bin/tls_clienthello_17.bin
+--blob=tls18:@bin/tls_clienthello_18.bin
+--blob=tls_sber:@bin/tls_clienthello_sberbank_ru.bin
+--blob=tls_vk:@bin/tls_clienthello_vk_com.bin
+--blob=tls_vk_kyber:@bin/tls_clienthello_vk_com_kyber.bin
+--blob=tls_deepseek:@bin/tls_clienthello_chat_deepseek_com.bin
+--blob=tls_max:@bin/tls_clienthello_max_ru.bin
+--blob=tls_iana:@bin/tls_clienthello_iana_org.bin
+--blob=tls_4pda:@bin/tls_clienthello_4pda_to.bin
+--blob=tls_gosuslugi:@bin/tls_clienthello_gosuslugi_ru.bin
+--blob=syndata3:@bin/tls_clienthello_3.bin
+--blob=syn_packet:@bin/syn_packet.bin
+--blob=dtls_w3:@bin/dtls_clienthello_w3_org.bin
+--blob=quic_google:@bin/quic_initial_www_google_com.bin
+--blob=quic_vk:@bin/quic_initial_vk_com.bin
+--blob=quic1:@bin/quic_1.bin
+--blob=quic2:@bin/quic_2.bin
+--blob=quic3:@bin/quic_3.bin
+--blob=quic4:@bin/quic_4.bin
+--blob=quic5:@bin/quic_5.bin
+--blob=quic6:@bin/quic_6.bin
+--blob=quic7:@bin/quic_7.bin
+--blob=stun_pat:@bin/stun.bin
+--blob=quic_test:@bin/quic_test_00.bin
+--blob=fake_tls:@bin/fake_tls_1.bin
+--blob=fake_tls_1:@bin/fake_tls_1.bin
+--blob=fake_tls_2:@bin/fake_tls_2.bin
+--blob=fake_tls_3:@bin/fake_tls_3.bin
+--blob=fake_tls_4:@bin/fake_tls_4.bin
+--blob=fake_tls_5:@bin/fake_tls_5.bin
+--blob=fake_tls_6:@bin/fake_tls_6.bin
+--blob=fake_tls_7:@bin/fake_tls_7.bin
+--blob=fake_tls_8:@bin/fake_tls_8.bin
+--blob=fake_quic:@bin/fake_quic.bin
+--blob=fake_quic_1:@bin/fake_quic_1.bin
+--blob=fake_quic_2:@bin/fake_quic_2.bin
+--blob=fake_quic_3:@bin/fake_quic_3.bin
+--blob=fake_default_udp:0x00000000000000000000000000000000
+--blob=http_req:@bin/http_iana_org.bin
+--blob=hex_0e0e0f0e:0x0E0E0F0E
+--blob=hex_0f0e0e0f:0x0F0E0E0F
+--blob=hex_0f0f0f0f:0x0F0F0F0F
+--blob=hex_00:0x00
+--blob=hex_0f0f0e0f:0x0F0F0E0F
+--blob=hex_zeros16:0x00000000000000000000000000000000
+--blob=fake_stun_as_tls:@bin/stun.bin
+--blob=http_max:@bin/tls_clienthello_max_ru.bin
+--blob=zero256:@bin/zero_256.bin
+--blob=fake_stun:@bin/stun.bin
+--blob=fake_http_max:@bin/tls_clienthello_max_ru.bin
+--blob=tls_zero4:0x00000000
+--blob=tls_stun:@bin/stun.bin
+--blob=stun2:@bin/stun2.bin
+--blob=fake_dbankcloud:@bin/quic_initial_dbankcloud_ru.bin
+--blob=zero64:0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+--blob=discord_active:@bin/ACTIVE_DISCORD_UDP.bin
+--filter-tcp=443
+--hostlist-exclude=user/lua/whitelist.txt
+--in-range=-d1000
+--out-range=-d10
+--lua-desync=orchestra:key=tls:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--lua-desync=fake:blob=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:repeats=6:tcp_ack=-66000:strategy=censorliber_tls_google_syndata_tcpack_fake:stier=r
+--lua-desync=fake:blob=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:repeats=6:tcp_ack=-66000:seqovl=680:seqovl_pattern=tls_google:strategy=censorliber_tls_google_syndata_tcpack_fake_seqovl_1:stier=r
+--lua-desync=fake:blob=tls_max:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:repeats=6:tcp_ack=-66000:seqovl=680:seqovl_pattern=tls_max:strategy=censorliber_max_ru_syndata_tcpack_fake_seqovl_1:stier=r
+--lua-desync=tls_multisplit_sni:seqovl=211:strategy=tls_multisplit_sni:stier=r
+--lua-desync=fake:blob=tls_max:tcp_ts=1:repeats=6:strategy=general_simplefake_alt2_191:stier=r
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:ip6_hopbyhop2:strategy=dronatar_4_3:stier=r
+--lua-desync=fake:blob=fake_default_tls:repeats=6:ip_ttl=3:ip6_ttl=3:tls_mod=rnd,dupsid,sni=www.google.com:strategy=tls_fake_only:stier=r
+--lua-desync=fake:blob=fake_default_tls:repeats=8:ip_ttl=2:ip6_ttl=2:tls_mod=rnd,dupsid,sni=www.google.com:strategy=tls_fake_only_ttl2:stier=r
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tls_mod=rnd,dupsid,sni=www.google.com:strategy=tls_fake_only_badseq:stier=r
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_md5:tls_mod=rnd,dupsid,sni=www.google.com:strategy=tls_fake_only_md5:stier=r
+--lua-desync=fakedsplit:pos=1:tcp_ack=-66000:repeats=10:ip_ttl=4:ip6_ttl=4:strategy=googlevideo_fakedsplit:stier=r
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-1000:tcp_md5:repeats=4:strategy=alt9:stier=r
+--lua-desync=send:repeats=2:strategy=censorliber_google_syndata_tcpack:stier=r --lua-desync=syndata:blob=tls_google:strategy=censorliber_google_syndata_tcpack:stier=r --lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:tcp_ack=-66000:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=censorliber_google_syndata_tcpack:stier=r
+--lua-desync=send:repeats=2:strategy=general_alt11_191_syndata:stier=r --lua-desync=syndata:blob=tls_google:strategy=general_alt11_191_syndata:stier=r --lua-desync=multidisorder:pos=1:seqovl=681:seqovl_pattern=tls_max:strategy=general_alt11_191_syndata:stier=r
+--lua-desync=multisplit:seqovl=211:seqovl_pattern=tls5:strategy=other_seqovl:stier=r
+--lua-desync=fake:blob=tls_google:tcp_ts=1:repeats=8:payload=tls_client_hello:strategy=general_alt11_191:stier=r --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:payload=tls_client_hello:strategy=general_alt11_191:stier=r
+--lua-desync=fake:blob=tls_max:tcp_ts=1:repeats=6:strategy=general_simplefake_alt2_191_v2:stier=r --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_max:payload=tls_client_hello:strategy=general_simplefake_alt2_191_v2:stier=r
+--lua-desync=fake:blob=0x00000000000000000000000000000000:repeats=6:tcp_ts_up:strategy=dronatar_4_2:stier=r
+--lua-desync=fake:blob=tls14:repeats=6:tls_mod=rnd,dupsid:tcp_ts_up:strategy=dronatar_4_2_tlsmod:stier=r
+--lua-desync=fake:blob=fake_default_tls:tcp_ack=-66000:repeats=6:tls_mod=rnd,dupsid,sni=www.google.com:strategy=original_bolvan_v2_badsum:stier=r --lua-desync=multidisorder:pos=1,midsld:tcp_ack=-66000:strategy=original_bolvan_v2_badsum:stier=r
+--lua-desync=multidisorder:pos=1,midsld:strategy=multidisorder_midsld:stier=r
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:tls_mod=rnd,dupsid,sni=web.max.ru:strategy=original_bolvan_v2_badsum_max:stier=r --lua-desync=multidisorder:pos=1,midsld:strategy=original_bolvan_v2_badsum_max:stier=r
+--lua-desync=fake:blob=0x0F0F0F0F:tcp_ack=-66000:tcp_ts_up:ip_autottl=2,2-12:ip6_autottl=2,2-12:strategy=launcher_zapret_2_9_1_v1:stier=r --lua-desync=multidisorder:pos=7,sld+1:tcp_ack=-66000:tcp_ts_up:ip_autottl=2,2-12:ip6_autottl=2,2-12:strategy=launcher_zapret_2_9_1_v1:stier=r
+--lua-desync=fake:blob=tls14:tcp_ack=-66000:tcp_ts_up:ip_autottl=2,2-12:ip6_autottl=2,2-12:tls_mod=rnd,dupsid,sni=fonts.google.com:strategy=launcher_zapret_2_9_1_v1_tlsmod:stier=r --lua-desync=multidisorder:pos=7,sld+1:tcp_ack=-66000:tcp_ts_up:ip_autottl=2,2-12:ip6_autottl=2,2-12:strategy=launcher_zapret_2_9_1_v1_tlsmod:stier=r
+--lua-desync=multidisorder:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=launcher_zapret_2_9_1_v3:stier=r
+--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls4:repeats=2:strategy=launcher_zapret_2_9_1_v4:stier=r
+--lua-desync=multidisorder:pos=midsld-1:seqovl=1:strategy=multidisorder_seqovl_midsld:stier=r
+--lua-desync=multidisorder:seqovl=211:seqovl_pattern=tls5:strategy=other_seqovl_2:stier=r
+--lua-desync=multisplit:pos=1:strategy=multisplit_split_pos_1:stier=r
+--lua-desync=pktmod:tcp_flags_unset=ack:strategy=datanoack:stier=r
+--lua-desync=send:repeats=2:strategy=pktmod_syndata_stun:stier=r --lua-desync=syndata:blob=stun_pat:strategy=pktmod_syndata_stun:stier=r --lua-desync=pktmod:tcp_flags_unset=ack:strategy=pktmod_syndata_stun:stier=r
+--lua-desync=send:repeats=2:strategy=send_syndata:stier=r --lua-desync=syndata:blob=stun_pat:strategy=send_syndata:stier=r
+--lua-desync=send:repeats=2:strategy=pktmod_syndata:stier=r --lua-desync=syndata:blob=tls_google:strategy=pktmod_syndata:stier=r --lua-desync=pktmod:tcp_flags_unset=ack:strategy=pktmod_syndata:stier=r
+--lua-desync=multisplit:tcp_flags_unset=ack:strategy=multisplit_datanoack:stier=r
+--lua-desync=multisplit:pos=1:tcp_flags_unset=ack:strategy=multisplit_datanoack_split_pos_1:stier=r
+--lua-desync=fake:blob=0x00000000:ip_ttl=2:ip6_ttl=2:strategy=other_seqovl_fakedsplit_ttl2:stier=r --lua-desync=fakedsplit:pos=1:ip_ttl=2:ip6_ttl=2:strategy=other_seqovl_fakedsplit_ttl2:stier=r
+--lua-desync=fake:blob=tls14:ip_ttl=2:ip6_ttl=2:tls_mod=rnd,rndsni,dupsid:strategy=other_seqovl_fakedsplit_ttl2_tlsmod:stier=r --lua-desync=fakedsplit:pos=1:ip_ttl=2:ip6_ttl=2:strategy=other_seqovl_fakedsplit_ttl2_tlsmod:stier=r
+--lua-desync=fake:blob=0x00000000:tcp_flags_unset=ack:strategy=fakeddisorder_datanoack_1:stier=r --lua-desync=fakeddisorder:pos=midsld:tcp_flags_unset=ack:strategy=fakeddisorder_datanoack_1:stier=r
+--lua-desync=multisplit:pos=midsld-1:seqovl=1:strategy=multisplit_seqovl_midsld:stier=r
+--lua-desync=tls_aggressive:fakes=6:ttl_start=1:ttl_step=1:badseq:split_sni:strategy=tls_aggressive:stier=r
+--lua-desync=tls_aggressive:fakes=6:ttl_start=1:md5sig:split_sni:strategy=tls_aggressive_md5:stier=r
+--lua-desync=tls_fake_flood:fakes=11:badseq:strategy=tls_fake_flood:stier=r
+--lua-desync=tls_fake_flood:fakes=11:md5sig:strategy=tls_fake_flood_md5:stier=r
+--lua-desync=tls_fake_simple:fakes=6:ttl=3:strategy=tls_fake_simple:stier=r
+--lua-desync=tls_fake_simple:fakes=6:ttl=2:strategy=tls_fake_simple_ttl2:stier=r
+--lua-desync=tls_split_gentle:pos=midsld:strategy=tls_split_gentle:stier=r
+--lua-desync=tls_split_gentle:pos=host:strategy=tls_split_gentle_host:stier=r
+--lua-desync=tls_fake_split:fakes=4:ttl=2:pos=midsld:strategy=tls_fake_split:stier=r
+--lua-desync=tls_fake_split:fakes=4:ttl=2:pos=host:strategy=tls_fake_split_host:stier=r
+--lua-desync=tls_disorder_gentle:strategy=tls_disorder_gentle:stier=r
+--lua-desync=tls_fake_disorder_gentle:fakes=3:ttl=2:strategy=tls_fake_disorder_gentle:stier=r
+--lua-desync=tls_fake_disorder_gentle:fakes=6:ttl=2:strategy=tls_fake_disorder_gentle_6:stier=r
+--lua-desync=multisplit_tls:payload=tls_client_hello:seqovl=680:sni=www.google.com:tls_mod=rnd,rndsni,dupsid:pos=2:strategy=censorliber_google:stier=r
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_md5:strategy=other_multidisorder:stier=s --lua-desync=multidisorder:pos=1,midsld:tcp_md5:strategy=other_multidisorder:stier=s
+--lua-desync=pass:strategy=pass:stier=k
+--lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=hostfakesplit_multi:stier=k
+--lua-desync=send:repeats=2:strategy=hostfakesplit_multi_syndata:stier=k --lua-desync=syndata:blob=stun_pat:strategy=hostfakesplit_multi_syndata:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=hostfakesplit_multi_syndata:stier=k
+--lua-desync=fakemultisplit:fake_blob=fake_default_tls:pos=1:strategy=fakemultisplit_simple:stier=k
+--lua-desync=fakemultisplit:fake_blob=fake_default_tls:pos=1,midsld:strategy=fakemultisplit_midsld:stier=k
+--lua-desync=fakemultisplit:fake_blob=tls_google:pos=1,midsld:seqovl=211:seqovl_pattern=tls_google:strategy=fakemultisplit_google_seqovl_211:stier=k
+--lua-desync=fakemultidisorder:fake_blob=fake_default_tls:pos=1:strategy=fakemultidisorder_simple:stier=k
+--lua-desync=fakemultidisorder:fake_blob=fake_default_tls:pos=1,midsld:fake_count=2:strategy=fakemultidisorder_fakecount_2:stier=k
+--lua-desync=fakemultidisorder:fake_blob=tls_google:pos=1,midsld:seqovl=host:seqovl_pattern=tls_google:strategy=fakemultidisorder_google_host_seqovl:stier=k
+--lua-desync=fake:blob=stun_pat:badsum:payload=all:strategy=fake_stun_multisplit_2_32:stier=k --lua-desync=multisplit:pos=2,32:payload=all:strategy=fake_stun_multisplit_2_32:stier=k
+--lua-desync=multisplit:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=multisplit_complex:stier=k
+--lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=googlevideo_multidisorder:stier=k
+--lua-desync=send:repeats=2:strategy=googlevideo_multidisorder_syndata:stier=k --lua-desync=syndata:blob=tls_google:strategy=googlevideo_multidisorder_syndata:stier=k --lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=googlevideo_multidisorder_syndata:stier=k
+--lua-desync=multisplit:pos=2,midsld-2:seqovl=1:seqovl_pattern=tls7:strategy=googlevideo_multisplit_pattern:stier=k
+--lua-desync=fakeddisorder:pos=2,midsld-2:pattern=tls7:seqovl=1:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=googlevideo_fakeddisorder:stier=k
+--lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=tls_google:strategy=tls_multisplit_sni_652:stier=k
+--lua-desync=send:repeats=2:strategy=tls_multisplit_sni_syndata:stier=k --lua-desync=syndata:blob=tls_google:strategy=tls_multisplit_sni_syndata:stier=k --lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=tls_google:strategy=tls_multisplit_sni_syndata:stier=k
+--lua-desync=fake:blob=tls7:tcp_ack=-66000:tcp_ts_up:tls_mod=rnd:strategy=fake_badseq_rnd:stier=k
+--lua-desync=fake:blob=fake_default_tls:ip_ttl=1:ip6_ttl=1:ip_autottl=4,3-20:ip6_autottl=4,3-20:tls_mod=rnd,rndsni,padencap:strategy=fake_autottl_faketls:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_flags_unset=ack:tls_mod=rnd,rndsni,padencap:strategy=fake_datanoack_fake_tls:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:strategy=general_bf_2:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-2:tcp_ts_up:strategy=general_alt8_185:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-2:strategy=fake_badseq_2:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:strategy=general_alt8_185_2:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-100000:tcp_ts_up:strategy=general_alt8_185_3:stier=k
+--lua-desync=fake:blob=tls_google:ip_autottl=2,3-20:ip6_autottl=2,3-20:repeats=6:tcp_ack=-66000:strategy=fake_autottl_repeats_6_badseq:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ack=-10000000:tcp_ts_up:strategy=general_simplefake_185:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_md5:strategy=altmgts2_161_2:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=1000:strategy=general_simple_fake_165_2:stier=k
+--lua-desync=fake:blob=tls_google:ip_autottl=2,3-20:ip6_autottl=2,3-20:repeats=6:tcp_md5:strategy=altmgts2_161_3:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,rndsni,padencap:strategy=fake_md5sig_fake_tls:stier=k
+--lua-desync=multisplit:pos=1:seqovl=740:seqovl_pattern=stun_pat:strategy=multisplit_pos_1_seqovl_740:stier=k
+--lua-desync=multisplit:pos=4,midsld+2:seqovl=1:seqovl_pattern=tls7:strategy=multisplit_pos_4__midsld_2seqovl_740_seqovl_pattern:stier=k
+--lua-desync=multisplit:strategy=multisplit:stier=k
+--lua-desync=multisplit:pos=1:tcp_ack=-66000:repeats=10:ip_ttl=4:ip6_ttl=4:strategy=googlevideo_split:stier=k
+--lua-desync=fake:blob=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_multidisorder:stier=k --lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_multidisorder:stier=k
+--lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multidisorder_680_seqovl:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ack=-66000:strategy=alt11:stier=k --lua-desync=fake:blob=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:repeats=6:tcp_ack=-66000:strategy=alt11:stier=k --lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:strategy=alt11:stier=k
+--lua-desync=multisplit:seqovl=211:seqovl_pattern=tls_google:strategy=seqovl_211_google:stier=k
+--lua-desync=multisplit:seqovl=211:seqovl_pattern=tls4:strategy=seqovl_211_tls4:stier=k
+--lua-desync=multisplit:seqovl=286:seqovl_pattern=tls5:strategy=seqovl_286_tls5:stier=k
+--lua-desync=multisplit:seqovl=286:seqovl_pattern=tls_google:strategy=seqovl_286_google:stier=k
+--lua-desync=multisplit:seqovl=308:seqovl_pattern=tls5:strategy=seqovl_308_tls5:stier=k
+--lua-desync=multisplit:seqovl=652:seqovl_pattern=tls5:strategy=seqovl_652_tls5:stier=k
+--lua-desync=multisplit:seqovl=681:seqovl_pattern=tls5:strategy=seqovl_681_tls5:stier=k
+--lua-desync=multisplit:seqovl=50:seqovl_pattern=tls12:strategy=seqovl_50_tls12:stier=k
+--lua-desync=multisplit:seqovl=150:seqovl_pattern=tls5:strategy=seqovl_150_tls5:stier=k
+--lua-desync=multisplit:seqovl=350:seqovl_pattern=tls_google:strategy=seqovl_350_google:stier=k
+--lua-desync=multisplit:seqovl=500:seqovl_pattern=tls7:strategy=seqovl_500_tls7:stier=k
+--lua-desync=multisplit:seqovl=211:seqovl_pattern=tls9:strategy=seqovl_211_tls9:stier=k
+--lua-desync=multisplit:pos=sniext+1,midsld:seqovl=652:strategy=multisplit_sniext_midsld_18:stier=k
+--lua-desync=send:repeats=2:strategy=dis4_dup:stier=k --lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:strategy=dis4_dup:stier=k
+--lua-desync=multisplit:pos=midsld:seqovl=652:seqovl_pattern=tls_google:strategy=dis4_midsld:stier=k
+--lua-desync=send:repeats=2:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=multisplit_fake_tls_badseq:stier=k --lua-desync=fake:blob=tls14:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:tls_mod=rnd,dupsid:strategy=multisplit_fake_tls_badseq:stier=k --lua-desync=multisplit:pos=sld+1:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=multisplit_fake_tls_badseq:stier=k
+--lua-desync=fake:blob=tls14:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:tls_mod=rnd,dupsid:strategy=multisplit_fake_tls_badseq_lite:stier=k --lua-desync=multisplit:pos=sld+1:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=multisplit_fake_tls_badseq_lite:stier=k
+--lua-desync=send:repeats=2:tcp_ack=-66000:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=multisplit_fake_tls_badseq_autottl2:stier=k --lua-desync=fake:blob=tls14:tcp_ack=-66000:ip_autottl=2,3-20:ip6_autottl=2,3-20:tls_mod=rnd,dupsid:strategy=multisplit_fake_tls_badseq_autottl2:stier=k --lua-desync=multisplit:pos=sld+1:tcp_ack=-66000:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=multisplit_fake_tls_badseq_autottl2:stier=k
+--lua-desync=send:repeats=2:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multisplit_fake_tls_md5sig:stier=k --lua-desync=fake:blob=tls1:tls_mod=rnd,dupsid:tcp_md5:ip_autottl=-1,3-20:strategy=multisplit_fake_tls_md5sig:stier=k --lua-desync=multisplit:pos=sld+1:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multisplit_fake_tls_md5sig:stier=k
+--lua-desync=fake:blob=tls14:tcp_md5:ip_autottl=0,3-20:ip6_autottl=0,3-20:tls_mod=rnd,dupsid:strategy=multisplit_fake_tls_md5sig_lite:stier=k --lua-desync=multisplit:pos=sld+1:tcp_md5:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=multisplit_fake_tls_md5sig_lite:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:strategy=multidisorder_badseq_pos:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_ack=-66000:strategy=multidisorder_badseq_pos:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_md5:strategy=multidisorder_md5sig_pos:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_ack=-66000:tcp_md5:strategy=multidisorder_md5sig_pos:stier=k
+--lua-desync=multisplit:seqovl=286:seqovl_pattern=tls11:strategy=multisplit_286_pattern:stier=k
+--lua-desync=fake:blob=tls_google:repeats=15:ip_ttl=0:ip6_ttl=0:tcp_md5:badsum:tcp_ack=-66000:tcp_ts_up:strategy=multidisorder_super_split_md5sig:stier=k --lua-desync=multidisorder:pos=method+2,midsld,5:strategy=multidisorder_super_split_md5sig:stier=k
+--lua-desync=fake:blob=tls_google:repeats=15:ip_ttl=0:ip6_ttl=0:badsum:tcp_ack=-66000:tcp_ts_up:strategy=multidisorder_super_split_badseq:stier=k --lua-desync=multidisorder:pos=method+2,midsld,5:strategy=multidisorder_super_split_badseq:stier=k
+--lua-desync=fake:blob=dtls_w3:tcp_ack=-66000:tcp_ts_up:tcp_md5:strategy=multidisorder_w3:stier=k --lua-desync=multidisorder:pos=1,midsld:strategy=multidisorder_w3:stier=k
+--lua-desync=multidisorder:pos=100,midsld,sniext+1,endhost-2,-10:strategy=multidisorder_pos_100:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=3:ip_ttl=4:ip6_ttl=4:tls_mod=rnd,dupsid:strategy=multidisorder_pos_100_fake:stier=k --lua-desync=multidisorder:pos=100,midsld,sniext+1,endhost-2,-10:strategy=multidisorder_pos_100_fake:stier=k
+--lua-desync=multisplit:pos=midsld+1:seqovl=1:strategy=dis14:stier=k
+--lua-desync=multisplit:pos=midsld+1:seqovl=1:seqovl_pattern=tls7:strategy=multisplit_3:stier=k
+--lua-desync=fakedsplit:pattern=tls4:pos=midsld-1,1:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fakedsplit_badseq_4:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_flags_unset=ack:tls_mod=rnd,rndsni,padencap:strategy=dis1:stier=k --lua-desync=fakeddisorder:pos=midsld:tcp_flags_unset=ack:strategy=dis1:stier=k
+--lua-desync=fake:blob=fake_default_tls:ip_ttl=1:ip6_ttl=1:tls_mod=rnd,rndsni,padencap:strategy=dis2:stier=k --lua-desync=multisplit:pos=1,midsld:strategy=dis2:stier=k
+--lua-desync=multisplit:pos=1:repeats=10:tcp_ack=-66000:tcp_ts_up:ip_ttl=4:ip6_ttl=4:strategy=dis3:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ack=-66000:tcp_ts_up:strategy=dis5:stier=k --lua-desync=multisplit:strategy=dis5:stier=k
+--lua-desync=fake:blob=tls_sber:repeats=6:ip_ttl=1:ip6_ttl=1:ip_autottl=5,3-20:ip6_autottl=5,3-20:strategy=dis5_sberbank:stier=k --lua-desync=multisplit:strategy=dis5_sberbank:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ack=-66000:tcp_ts_up:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=dis7:stier=k --lua-desync=multisplit:strategy=dis7:stier=k
+--lua-desync=fake:blob=tls4:ip_ttl=4:ip6_ttl=4:strategy=dis8:stier=k --lua-desync=multisplit:pos=sniext:seqovl=1:strategy=dis8:stier=k
+--lua-desync=fake:blob=tls_google:ip_ttl=2:ip6_ttl=2:strategy=dis9:stier=k --lua-desync=multisplit:pos=sniext:seqovl=1:strategy=dis9:stier=k
+--lua-desync=syndata:blob=tls_google:repeats=11:tcp_ack=-66000:tcp_ts_up:strategy=dis10:stier=k --lua-desync=multidisorder:pos=3:strategy=dis10:stier=k
+--lua-desync=multisplit:pos=1:repeats=10:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=dis11:stier=k
+--lua-desync=multisplit:pos=1:repeats=10:tcp_ack=-66000:tcp_ts_up:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=split_pos_badseq:stier=k
+--lua-desync=multisplit:pos=1:repeats=10:tcp_ack=-66000:tcp_ts_up:ip_ttl=3:ip6_ttl=3:strategy=dis12:stier=k
+--lua-desync=fakedsplit:pos=1:repeats=10:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=dis13:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ack=-66000:tcp_ts_up:ip_autottl=5,3-20:ip6_autottl=5,3-20:strategy=alt1_161:stier=k --lua-desync=multisplit:repeats=6:tcp_ack=-66000:tcp_ts_up:ip_autottl=5,3-20:ip6_autottl=5,3-20:strategy=alt1_161:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ack=-66000:tcp_ts_up:ip_autottl=5,3-20:ip6_autottl=5,3-20:strategy=general_alt183:stier=k --lua-desync=fakedsplit:tcp_ack=-66000:tcp_ts_up:ip_autottl=5,3-20:ip6_autottl=5,3-20:strategy=general_alt183:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=1000:strategy=general_alt185:stier=k --lua-desync=fakedsplit:pattern=0x00:tcp_ts=1000:strategy=general_alt185:stier=k
+--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:strategy=general_alt2183:stier=k
+--lua-desync=fakedsplit:pos=1:repeats=8:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=general_alt3183_2:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_md5:strategy=general_alt4_182:stier=k --lua-desync=multisplit:repeats=6:tcp_md5:strategy=general_alt4_182:stier=k
+--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:repeats=2:tcp_ack=-66000:tcp_ts_up:ip6_hopbyhop2:strategy=general_alt6_182:stier=k
+--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=general_alt6_184:stier=k
+--lua-desync=multisplit:pos=2,sniext+1:seqovl=679:seqovl_pattern=tls_google:strategy=general_alt7_184:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=8:tcp_ack=-10000000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:tls_mod=rnd,dupsid,sni=www.google.com:strategy=general_fake_tls_auto_alt_184:stier=k --lua-desync=fakedsplit:pos=1:tcp_ack=-10000000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=general_fake_tls_auto_alt_184:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=8:tcp_ack=-10000000:tcp_ts_up:tls_mod=rnd,dupsid,sni=www.google.com:strategy=general_fake_tls_auto_alt_185:stier=k --lua-desync=fakedsplit:pos=1:tcp_ack=-10000000:tcp_ts_up:strategy=general_fake_tls_auto_alt_185:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=8:tcp_ts=1000:tls_mod=rnd,dupsid,sni=www.google.com:strategy=general_fake_tls_auto_alt3_184:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:tcp_ts=1000:strategy=general_fake_tls_auto_alt3_184:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=8:tcp_ack=-10000000:tcp_ts_up:tls_mod=rnd,dupsid,sni=www.google.com:strategy=general_fake_tls_auto_alt2_184:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:tcp_ack=-10000000:tcp_ts_up:strategy=general_fake_tls_auto_alt2_184:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=11:tcp_ack=-66000:tcp_ts_up:tls_mod=rnd,dupsid,sni=sun6-21.userapi.com:strategy=general_fake_tls_auto_184:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_ack=-66000:tcp_ts_up:strategy=general_fake_tls_auto_184:stier=k
+--lua-desync=multisplit:seqovl=226:seqovl_pattern=tls18:strategy=multisplit_226_pattern_18:stier=k
+--lua-desync=multisplit:seqovl=226:seqovl_pattern=tls_google:strategy=multisplit_226_pattern_google_Com:stier=k
+--lua-desync=multisplit:seqovl=308:seqovl_pattern=tls9:strategy=multisplit_308_pattern:stier=k
+--lua-desync=send:repeats=3:strategy=send_x3_syndata_tls_google:stier=k --lua-desync=syndata:blob=tls_google:strategy=send_x3_syndata_tls_google:stier=k
+--lua-desync=send:repeats=2:strategy=send_x2_syndata_tls_google:stier=k --lua-desync=syndata:blob=tls_google:strategy=send_x2_syndata_tls_google:stier=k
+--lua-desync=fake:blob=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:repeats=6:tcp_ack=-66000:strategy=fake_tls_google_autottl_multidisorder_complex:stier=k --lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=fake_tls_google_autottl_multidisorder_complex:stier=k
+--lua-desync=fake:blob=fake_default_http:ip_autottl=2,3-20:ip6_autottl=2,3-20:tcp_ack=-66000:tcp_ts_up:strategy=fake_fakedsplit_autottl_2:stier=k --lua-desync=fakedsplit:ip_autottl=2,3-20:ip6_autottl=2,3-20:tcp_ack=-66000:tcp_ts_up:strategy=fake_fakedsplit_autottl_2:stier=k
+--lua-desync=fake:blob=0x0F0F0F0F:tcp_md5:strategy=multisplit_seqovl_2_midsld:stier=k --lua-desync=multisplit:pos=1,midsld:seqovl=2:tcp_md5:strategy=multisplit_seqovl_2_midsld:stier=k
+--lua-desync=send:repeats=2:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multisplit_17:stier=k --lua-desync=fake:blob=tls17:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:tls_mod=rnd,dupsid:strategy=multisplit_17:stier=k --lua-desync=multisplit:pos=2,midsld:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multisplit_17:stier=k
+--lua-desync=fake:blob=tls_deepseek:tcp_flags_unset=ack:strategy=other5:stier=k --lua-desync=multidisorder:pos=midsld:tcp_flags_unset=ack:strategy=other5:stier=k
+--lua-desync=multisplit:pos=1,midsld:strategy=multisplit_1_midsld:stier=k
+--lua-desync=fake:blob=fake_default_tls:badsum:strategy=fake_multidisorder_1_split_pos_1:stier=k --lua-desync=multidisorder:pos=1:badsum:strategy=fake_multidisorder_1_split_pos_1:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=11:tcp_md5:strategy=bolvan_md5sig:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_md5:strategy=bolvan_md5sig:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=11:tcp_md5:tls_mod=rnd,dupsid,sni=www.google.com:strategy=bolvan_md5sig_2:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_md5:strategy=bolvan_md5sig_2:stier=k
+--lua-desync=fake:blob=tls18:repeats=4:tcp_ack=-66000:tcp_ts_up:strategy=bolvan_fake_tls:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_ack=-66000:tcp_ts_up:strategy=bolvan_fake_tls:stier=k
+--lua-desync=fake:blob=tls4:tcp_md5:tcp_ack=-66000:tcp_ts_up:ip_ttl=2:ip6_ttl=2:strategy=fake_multisplit_seqovl_md5sig:stier=k --lua-desync=multisplit:pos=midsld-1:seqovl=1:tcp_md5:tcp_ack=-66000:tcp_ts_up:strategy=fake_multisplit_seqovl_md5sig:stier=k
+--lua-desync=multisplit:pos=sld+1:seqovl=1:strategy=multisplit_1:stier=k
+--lua-desync=multisplit:pos=2,host,sld+1:seqovl=1:strategy=multisplit_2_plus:stier=k
+--lua-desync=multisplit:pos=sld+1:seqovl=1:seqovl_pattern=0x00:strategy=multisplit_1_plus_2:stier=k
+--lua-desync=multisplit:pos=sld-1:seqovl=1:strategy=multisplit_2:stier=k
+--lua-desync=fake:blob=0x0F0F0F0F:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multidisorder_fake_tls_1:stier=k --lua-desync=multidisorder:pos=7,sld+1:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multidisorder_fake_tls_1:stier=k
+--lua-desync=fake:blob=tls14:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:tls_mod=rnd,dupsid,sni=fonts.google.com:strategy=multidisorder_fake_tls_1_tlsmod:stier=k --lua-desync=multidisorder:pos=7,sld+1:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multidisorder_fake_tls_1_tlsmod:stier=k
+--lua-desync=fake:blob=tls14:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:tls_mod=rnd,dupsid,sni=calendar.google.com:strategy=multidisorder_fake_tls_2_tlsmod:stier=k --lua-desync=multidisorder:pos=7,sld+1:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multidisorder_fake_tls_2_tlsmod:stier=k
+--lua-desync=send:repeats=2:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multisplit_md5sig:stier=k --lua-desync=fake:blob=tls9:tls_mod=rnd,dupsid:tcp_md5:ip_autottl=-1,3-20:strategy=multisplit_md5sig:stier=k --lua-desync=multisplit:pos=sld+1:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multisplit_md5sig:stier=k
+--lua-desync=send:repeats=2:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_multidisorder_seqovl_fake_tls:stier=k --lua-desync=fake:blob=tls9:tls_mod=rnd,dupsid:tcp_md5:ip_autottl=-1,3-20:strategy=fake_multidisorder_seqovl_fake_tls:stier=k --lua-desync=multidisorder:pos=sld+1:seqovl=1:tcp_md5:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_multidisorder_seqovl_fake_tls:stier=k
+--lua-desync=fake:blob=tls2:ip_ttl=3:ip6_ttl=3:strategy=multisplit_seqovl_pos:stier=k --lua-desync=multisplit:pos=3:seqovl=2:strategy=multisplit_seqovl_pos:stier=k
+--lua-desync=fake:blob=tls2n:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:tls_mod=rnd:strategy=multisplit_seqovl_pos_2:stier=k --lua-desync=multisplit:pos=2:seqovl=2:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multisplit_seqovl_pos_2:stier=k
+--lua-desync=fake:blob=tls_google:repeats=11:tcp_md5:strategy=multidisorder_repeats_md5sig_2:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_md5:strategy=multidisorder_repeats_md5sig_2:stier=k
+--lua-desync=multisplit:pos=1:repeats=8:tcp_ack=-66000:tcp_ts_up:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=general_alt3183:stier=k
+--lua-desync=fake:blob=tls_vk:ip_ttl=2:ip6_ttl=2:strategy=split2_seqovl_vk:stier=k --lua-desync=multisplit:pos=sniext:seqovl=625:strategy=split2_seqovl_vk:stier=k
+--lua-desync=fake:blob=tls_google:ip_ttl=4:ip6_ttl=4:strategy=split2_seqovl_google:stier=k --lua-desync=multisplit:pos=sniext:seqovl=1:strategy=split2_seqovl_google:stier=k
+--lua-desync=fake:blob=fake_default_tls:strategy=split2_split:stier=k --lua-desync=multisplit:pos=3:seqovl=2:strategy=split2_split:stier=k
+--lua-desync=fake:blob=fake_default_tls:strategy=split2_seqovl_652:stier=k --lua-desync=multisplit:pos=3,midsld-1:seqovl=652:seqovl_pattern=tls4:strategy=split2_seqovl_652:stier=k
+--lua-desync=fake:blob=tls_google:ip_ttl=3:ip6_ttl=3:strategy=split2_split_google:stier=k --lua-desync=multisplit:pos=3:seqovl=2:strategy=split2_split_google:stier=k
+--lua-desync=fake:blob=tls2:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=split2_split_2:stier=k --lua-desync=multisplit:pos=3:seqovl=2:strategy=split2_split_2:stier=k
+--lua-desync=fake:blob=tls3:ip_ttl=2:ip6_ttl=2:strategy=fake_split2:stier=k --lua-desync=multisplit:pos=sniext:seqovl=1:strategy=fake_split2:stier=k
+--lua-desync=multisplit:pos=sniext:seqovl=1:ip_ttl=1:ip6_ttl=1:strategy=split_seqovl:stier=k
+--lua-desync=multisplit:pos=3:repeats=4:ip_autottl=1,3-20:ip6_autottl=1,3-20:strategy=split_pos_3:stier=k
+--lua-desync=fakedsplit:pos=1:tcp_ack=-66000:repeats=8:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=googlevideo_fakedsplit_simple:stier=k
+--lua-desync=multidisorder:pos=midsld,midsld+2:seqovl=1:tcp_ack=-66000:repeats=10:strategy=googlevideo_multidisorder_midsld:stier=k
+--lua-desync=fake:blob=tls_google:tcp_ack=-66000:strategy=googlevideo_fake_multisplit:stier=k --lua-desync=multisplit:pos=1,sld+1:seqovl=1:tcp_ack=-66000:strategy=googlevideo_fake_multisplit:stier=k
+--lua-desync=send:repeats=1:tcp_md5:strategy=fake_fakedsplit_md5sig_80_port:stier=k --lua-desync=fake:blob=fake_default_tls:tcp_md5:tcp_ack=-10000000:tcp_ts_up:strategy=fake_fakedsplit_md5sig_80_port:stier=k --lua-desync=fakedsplit:pos=midsld:tcp_md5:tcp_ack=-10000000:tcp_ts_up:strategy=fake_fakedsplit_md5sig_80_port:stier=k
+--lua-desync=multidisorder:pos=1,midsld:seqovl=800:seqovl_pattern=tls_google:strategy=multidisorder_1_midsld_seqovl_800_seqovl_pattern_tls_google:stier=k
+--lua-desync=tls_fake_simple:fakes=10:ttl=2:strategy=tls_fake_simple_10:stier=k
+--lua-desync=tls_split_gentle:pos=sld+1:strategy=tls_split_gentle_sld:stier=k
+--lua-desync=tls_disorder_gentle:pos1=sld:pos2=endhost:strategy=tls_disorder_gentle_sld:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:strategy=fake_tls_google_6_ts:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_seq=2:strategy=fake_tls_google_6_seq2:stier=k
+--lua-desync=fake:blob=tls_google:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:strategy=fake_tls_google_mod_hostfakesplit:stier=k --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:strategy=fake_tls_google_mod_hostfakesplit:stier=k
+--lua-desync=hostfakesplit:host=ozon.ru:repeats=4:tcp_ts=-600000:strategy=hostfakesplit_ozon_4_ts:stier=k
+--lua-desync=send:repeats=2:strategy=tls_multisplit_sni_seqovl_stun_autottl:stier=k --lua-desync=syndata:blob=stun_pat:repeats=2:strategy=tls_multisplit_sni_seqovl_stun_autottl:stier=k --lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=stun_pat:ip_autottl=-3,3-20:ip6_autottl=-3,3-20:strategy=tls_multisplit_sni_seqovl_stun_autottl:stier=k
+--lua-desync=send:repeats=2:strategy=tls_multisplit_sni_seqovl_stun:stier=k --lua-desync=syndata:blob=stun_pat:strategy=tls_multisplit_sni_seqovl_stun:stier=k --lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=stun_pat:strategy=tls_multisplit_sni_seqovl_stun:stier=k
+--lua-desync=fake:blob=tls_4pda:repeats=6:tcp_ts=-600000:strategy=fake_6_tls_4pda_tcp_ts:stier=k
+--lua-desync=fake:blob=tls_google:repeats=8:tcp_ts=-600000:strategy=fake_8_tls_google_tcp_ts:stier=k
+--lua-desync=fake:blob=tls_max:repeats=8:tcp_ts=-600000:strategy=fake_8_tls_max_tcp_ts:stier=k
+--lua-desync=fake:blob=tls_google:repeats=11:tcp_ts=-600000:strategy=fake_11_tls_google_tcp_ts:stier=k
+--lua-desync=syndata:blob=tls_google:repeats=11:tcp_ack=-66000:tcp_ts_up:strategy=syndata_multisplit_2_652_ts_up:stier=k --lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:strategy=syndata_multisplit_2_652_ts_up:stier=k
+--lua-desync=fake:blob=tls_max:repeats=8:tcp_ts=-600000:strategy=fake_8_tls_max_ts_multisplit_664:stier=k --lua-desync=multisplit:pos=2:seqovl=664:seqovl_pattern=tls_max:repeats=8:tcp_ts=-600000:strategy=fake_8_tls_max_ts_multisplit_664:stier=k
+--lua-desync=hostfakesplit:host=www.google.com:repeats=4:tcp_ts=-600000:strategy=hostfakesplit_google_4_ts:stier=k
+--lua-desync=hostfakesplit:host=ozon.ru:repeats=4:tcp_ts=-600000:tcp_md5:strategy=hostfakesplit_ozon_4_ts_md5:stier=k
+--lua-desync=fake:blob=0x00000000:repeats=11:tcp_ack=-66000:tcp_ts_up:strategy=fake_tls_auto_11:stier=k --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=11:tcp_ack=-66000:tcp_ts_up:strategy=fake_tls_auto_11:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:repeats=11:strategy=fake_tls_auto_11:stier=k
+--lua-desync=syndata:strategy=stock_all_tcp_udp_v1_01:stier=k --lua-desync=multidisorder_legacy:pos=6,midsld+2:strategy=stock_all_tcp_udp_v1_01:stier=k
+--lua-desync=send:repeats=2:strategy=stock_dead_by_daylight_game_filter_02:stier=k --lua-desync=syndata:blob=tls7:strategy=stock_dead_by_daylight_game_filter_02:stier=k
+--lua-desync=send:repeats=2:strategy=stock_dead_by_daylight_v2_game_filter_03:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_dead_by_daylight_v2_game_filter_03:stier=k --lua-desync=pass:strategy=stock_dead_by_daylight_v2_game_filter_03:stier=k
+--lua-desync=send:repeats=2:strategy=stock_dead_by_daylight_v2_game_filter_04:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_dead_by_daylight_v2_game_filter_04:stier=k --lua-desync=fake:blob=tls_google:tcp_ts=1:repeats=8:payload=tls_client_hello:strategy=stock_dead_by_daylight_v2_game_filter_04:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:payload=tls_client_hello:strategy=stock_dead_by_daylight_v2_game_filter_04:stier=k
+--lua-desync=send:repeats=1:strategy=stock_default_multisplit_sni_game_filter_05:stier=k --lua-desync=syndata:blob=tls_max:strategy=stock_default_multisplit_sni_game_filter_05:stier=k --lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=tls_google:strategy=stock_default_multisplit_sni_game_filter_05:stier=k
+--lua-desync=send:repeats=1:strategy=stock_default_multisplit_stun_game_filter_06:stier=k --lua-desync=syndata:blob=tls_max:strategy=stock_default_multisplit_stun_game_filter_06:stier=k --lua-desync=multisplit:pos=1:seqovl=740:seqovl_pattern=stun_pat:strategy=stock_default_multisplit_stun_game_filter_06:stier=k
+--lua-desync=send:repeats=2:strategy=send_x2_syndata_tls_google_multisplit_stun_pat_740:stier=k --lua-desync=syndata:blob=tls_google:strategy=send_x2_syndata_tls_google_multisplit_stun_pat_740:stier=k --lua-desync=multisplit:pos=1:seqovl=740:seqovl_pattern=stun_pat:strategy=send_x2_syndata_tls_google_multisplit_stun_pat_740:stier=k
+--lua-desync=fake:blob=fake_default_http:repeats=4:ip_autottl=2,3-20:ip6_autottl=2,3-20:tcp_md5:strategy=stock_default_v2_game_filter_07:stier=k --lua-desync=multidisorder:pos=host+1:strategy=stock_default_v2_game_filter_07:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_v3_game_filter_08:stier=k --lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=stock_default_v3_game_filter_08:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_v3_game_filter_09:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_default_v3_game_filter_09:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=stock_default_v3_game_filter_09:stier=k
+--lua-desync=send:repeats=1:strategy=stock_default_v4_game_filter_10:stier=k --lua-desync=syndata:blob=tls_max:strategy=stock_default_v4_game_filter_10:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=stock_default_v4_game_filter_10:stier=k
+--lua-desync=fake:blob=tls_max:badsum:repeats=8:strategy=stock_default_v5_11:stier=k --lua-desync=multidisorder:pos=1:seqovl=681:seqovl_pattern=tls_max:strategy=stock_default_v5_11:stier=k
+--lua-desync=send:repeats=3:strategy=stock_default_v5_12:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_default_v5_12:stier=k --lua-desync=syndata:strategy=stock_default_v5_12:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_v5_13:stier=k --lua-desync=multisplit:seqovl=211:seqovl_pattern=tls5:strategy=stock_default_v5_13:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_v5_14:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_default_v5_14:stier=k --lua-desync=multisplit:seqovl=211:seqovl_pattern=tls5:strategy=stock_default_v5_14:stier=k
+--lua-desync=send:repeats=2:strategy=stock_preset_x_game_filter_15:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_preset_x_game_filter_15:stier=k --lua-desync=multisplit:strategy=stock_preset_x_game_filter_15:stier=k
+--lua-desync=send:repeats=2:strategy=stock_preset_x_v2_game_filter_16:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_preset_x_v2_game_filter_16:stier=k --lua-desync=fakedsplit:pos=1:tcp_ack=-66000:repeats=10:ip_ttl=4:ip6_ttl=4:strategy=stock_preset_x_v2_game_filter_16:stier=k
+--lua-desync=send:repeats=2:strategy=stock_preset_x_v2_game_filter_17:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_preset_x_v2_game_filter_17:stier=k --lua-desync=multisplit:seqovl=700:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=stock_preset_x_v2_game_filter_17:stier=k
+--lua-desync=send:repeats=2:strategy=stock_preset_xy_game_filter_18:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_preset_xy_game_filter_18:stier=k --lua-desync=multidisorder_legacy:pos=sniext+1,midsld:seqovl=652:strategy=stock_preset_xy_game_filter_18:stier=k
+--lua-desync=syndata:strategy=stock_syndata_multidisorder_legacy_game_filter_19:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_syndata_multidisorder_legacy_game_filter_19:stier=k
+--lua-desync=send:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_20:stier=k --lua-desync=syndata:blob=fake_tls_8:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_20:stier=k --lua-desync=fake:blob=tls14:repeats=6:tls_mod=rnd,dupsid:tcp_ts_up:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_20:stier=k --lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_20:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_20:stier=k
+--lua-desync=send:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_21:stier=k --lua-desync=syndata:blob=fake_tls_8:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_21:stier=k --lua-desync=fake:blob=tls18:repeats=4:tcp_ack=-66000:tcp_ts_up:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_21:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_21:stier=k
+--lua-desync=send:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_22:stier=k --lua-desync=syndata:blob=fake_tls_8:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_22:stier=k --lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:ip6_hopbyhop2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_22:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_22:stier=k --lua-desync=tls_fake_flood:fakes=11:md5sig:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_22:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:ip6_hopbyhop2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_22_simple:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_22_simple:stier=k
+--lua-desync=send:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_23:stier=k --lua-desync=syndata:blob=fake_tls_7:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_23:stier=k --lua-desync=fake:blob=tls_google:repeats=11:tcp_md5:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_23:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_23:stier=k
+--lua-desync=send:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_24:stier=k --lua-desync=syndata:blob=fake_tls_8:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_24:stier=k --lua-desync=fake:blob=tls1:tls_mod=rnd,dupsid:tcp_md5:ip_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_24:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_24:stier=k
+--lua-desync=send:strategy=stock_ultimate_main_riot_valorant_game_filter_25:stier=k
+--lua-desync=send:strategy=stock_ultimate_main_riot_valorant_game_filter_26:stier=k --lua-desync=multidisorder:pos=1:strategy=stock_ultimate_main_riot_valorant_game_filter_26:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:ip_id=zero:strategy=stock_general_alt_game_filter_27:stier=k --lua-desync=fakedsplit:pattern=0x00:repeats=6:tcp_ts=-600000:ip_id=zero:strategy=stock_general_alt_game_filter_27:stier=k
+--lua-desync=fake:blob=tls_google:tls_mod=rnd,dupsid,sni=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_30:stier=k --lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_30:stier=k --lua-desync=fake:blob=fake_default_http:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_30:stier=k --lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_30:stier=k
+--lua-desync=fake:blob=tls_google:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:strategy=stock_general_alt3_31:stier=k --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:strategy=stock_general_alt3_31:stier=k --lua-desync=fake:blob=fake_default_http:tcp_ts=-600000:strategy=stock_general_alt3_31:stier=k --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:strategy=stock_general_alt3_31:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_seq=2:strategy=stock_general_alt8_game_filter_35:stier=k --lua-desync=fake:blob=fake_default_http:repeats=6:tcp_seq=2:strategy=stock_general_alt8_game_filter_35:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=8:tcp_seq=2:strategy=stock_general_fake_tls_auto_alt_game_filter_36:stier=k --lua-desync=fakedsplit:pos=2:repeats=8:tcp_seq=2:strategy=stock_general_fake_tls_auto_alt_game_filter_36:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=8:tcp_seq=1000:strategy=stock_general_fake_tls_auto_alt2_game_filter_37:stier=k --lua-desync=multisplit:pos=2:seqovl=681:seqovl_pattern=tls_google:repeats=8:strategy=stock_general_fake_tls_auto_alt2_game_filter_37:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=8:tcp_ts=-600000:strategy=stock_general_fake_tls_auto_alt3_game_filter_38:stier=k --lua-desync=multisplit:pos=2:seqovl=681:seqovl_pattern=tls_google:repeats=8:tcp_ts=-600000:strategy=stock_general_fake_tls_auto_alt3_game_filter_38:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ack=-66000:repeats=11:strategy=stock_general_fake_tls_auto_v2_game_filter_39:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_ack=-66000:repeats=11:strategy=stock_general_fake_tls_auto_v2_game_filter_39:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:strategy=stock_general_simple_fake_game_filter_40:stier=k --lua-desync=fake:blob=fake_default_http:repeats=6:tcp_ts=-600000:strategy=stock_general_simple_fake_game_filter_40:stier=k
+--lua-desync=syndata:strategy=stock_tcp_41:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_tcp_41:stier=k --lua-desync=syndata:strategy=stock_tcp_41:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_tcp_41:stier=k
+--lua-desync=send:repeats=2:strategy=stock_dead_by_daylight_v2_game_filter_01:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_dead_by_daylight_v2_game_filter_01:stier=k --lua-desync=multisplit:seqovl=700:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=stock_dead_by_daylight_v2_game_filter_01:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_multisplit_sni_game_filter_02:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_default_multisplit_sni_game_filter_02:stier=k --lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=tls_google:strategy=stock_default_multisplit_sni_game_filter_02:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_multisplit_stun_game_filter_03:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_default_multisplit_stun_game_filter_03:stier=k --lua-desync=multisplit:pos=1:seqovl=740:seqovl_pattern=stun_pat:strategy=stock_default_multisplit_stun_game_filter_03:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:strategy=stock_general_alt_game_filter_04:stier=k --lua-desync=fakedsplit:pattern=0x00:repeats=6:tcp_ts=-600000:strategy=stock_general_alt_game_filter_04:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,sni=www.google.com:repeats=3:tcp_ts=-600000:strategy=stock_general_alt10_game_filter_05:stier=k --lua-desync=fake:blob=tls_4pda:repeats=3:tcp_ts=-600000:strategy=stock_general_alt10_game_filter_05:stier=k
+--lua-desync=fake:blob=tls_google:repeats=8:tcp_ts=-600000:strategy=stock_general_alt11_06:stier=k --lua-desync=multisplit:pos=2:seqovl=681:seqovl_pattern=tls_google:repeats=8:tcp_ts=-600000:strategy=stock_general_alt11_06:stier=k
+--lua-desync=fake:blob=tls_google:tls_mod=rnd,dupsid,sni=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_08:stier=k --lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_08:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_seq=1000:strategy=stock_general_alt4_game_filter_11:stier=k --lua-desync=multisplit:pos=2:strategy=stock_general_alt4_game_filter_11:stier=k
+--lua-desync=syndata:strategy=stock_general_alt5_game_filter_13:stier=k --lua-desync=multidisorder:pos=2:strategy=stock_general_alt5_game_filter_13:stier=k
+--lua-desync=syndata:strategy=stock_general_alt7_game_filter_14:stier=k
+--lua-desync=fake:blob=tls_max:repeats=6:tcp_ts=-600000:strategy=stock_general_simple_fake_alt2_game_filter_17:stier=k
+--lua-desync=multidisorder:pos=1:strategy=multidisorder_pos1:stier=k
+--lua-desync=multidisorder_legacy:pos=1,midsld:strategy=multidisorder_legacy_dup:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=multidisorder_legacy_dup:stier=k
+--lua-desync=multidisorder:pos=2:strategy=multidisorder_pos2:stier=k
+--lua-desync=fake:blob=tls1:tls_mod=rnd,dupsid:tcp_md5:ip_autottl=-1,3-20:strategy=fake_tls_1_tcpmd5_autottl_multidisorder_legacy:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_tls_1_tcpmd5_autottl_multidisorder_legacy:stier=k
+--lua-desync=fake:blob=tls_max:repeats=6:tcp_ts=-600000:strategy=fake_tls_max_6_ts_http_ts:stier=k --lua-desync=fake:blob=fake_default_http:repeats=6:tcp_ts=-600000:strategy=fake_tls_max_6_ts_http_ts:stier=k
+--lua-desync=fake:blob=tls_google:repeats=11:tcp_md5:strategy=fake_11_tls_google_tcp_md5_hostfakesplit_multi:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=fake_11_tls_google_tcp_md5_hostfakesplit_multi:stier=k
+--lua-desync=multidisorder_legacy:pos=6,midsld+2:strategy=multidisorder_legacy_pos6_midsld2:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:strategy=fake_tls_google_ts_http_ts_fakedsplit_all_payload:stier=k --lua-desync=fake:blob=fake_default_http:repeats=6:tcp_ts=-600000:strategy=fake_tls_google_ts_http_ts_fakedsplit_all_payload:stier=k --lua-desync=fakedsplit:pattern=0x00:repeats=6:tcp_ts=-600000:strategy=fake_tls_google_ts_http_ts_fakedsplit_all_payload:stier=k
+--lua-desync=fake:blob=tls14:repeats=6:tls_mod=rnd,dupsid:tcp_ts_up:strategy=fake_tls14_multidisorder_legacy_ip6hbh_flood:stier=k --lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=fake_tls14_multidisorder_legacy_ip6hbh_flood:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_tls14_multidisorder_legacy_ip6hbh_flood:stier=k
+--lua-desync=fake:blob=tls18:repeats=4:tcp_ack=-66000:tcp_ts_up:strategy=fake_tls18_legacy_autottl:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_tls18_legacy_autottl:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:ip6_hopbyhop2:strategy=fake_default_tls_tsup_ip6hbh2_legacy_flood:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_default_tls_tsup_ip6hbh2_legacy_flood:stier=k --lua-desync=tls_fake_flood:fakes=11:md5sig:strategy=fake_default_tls_tsup_ip6hbh2_legacy_flood:stier=k
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all:strategy=fake_quic_google_10_autottl_all_tcp:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:strategy=fake_quic_google_12_all_tcp:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:strategy=fake_quic_google_10_all_tcp:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=fake_quic_google_12_autottl2_all_tcp:stier=k
+--lua-desync=fake:blob=quic_google:repeats=2:strategy=fake_quic_google_2_all_tcp:stier=k
+--lua-desync=fake:blob=quic2:repeats=7:strategy=fake_quic2_udplen_deadbeef_tcp:stier=k --lua-desync=udplen:increment=5:pattern=0xDEADBEEF:strategy=fake_quic2_udplen_deadbeef_tcp:stier=k
+--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero:strategy=stock_missing_199_tcp_01:stier=k
+--lua-desync=multisplit:pos=1:seqovl=568:seqovl_pattern=tls_4pda:strategy=stock_missing_199_tcp_02:stier=k
+--lua-desync=multisplit:payload=all:pos=1:seqovl=568:seqovl_pattern=tls_4pda:strategy=stock_missing_199_tcp_03:stier=k
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:ip_id=zero:repeats=6:strategy=stock_missing_199_tcp_04:stier=k --lua-desync=fakedsplit:pattern=0x00:tcp_ts=-600000:ip_id=zero:repeats=6:strategy=stock_missing_199_tcp_04:stier=k
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_05:stier=k --lua-desync=fakedsplit:pattern=0x00:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_05:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_06:stier=k --lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_06:stier=k --lua-desync=fakedsplit:pattern=0x00:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_06:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_06:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_07:stier=k --lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_07:stier=k --lua-desync=fakedsplit:pattern=0x00:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_07:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_07:stier=k --lua-desync=fake:blob=zero256:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_07:stier=k
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:ip_id=zero:repeats=6:strategy=stock_missing_199_tcp_08:stier=k
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_09:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_10:stier=k --lua-desync=fake:blob=tls_4pda:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_10:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_10:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_11:stier=k --lua-desync=fake:blob=tls_4pda:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_11:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_11:stier=k --lua-desync=fake:blob=zero256:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_11:stier=k
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:ip_id=zero:repeats=8:strategy=stock_missing_199_tcp_12:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero:strategy=stock_missing_199_tcp_12:stier=k
+--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_13:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_13:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_14:stier=k --lua-desync=fake:blob=tls_max:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_14:stier=k --lua-desync=multisplit:pos=1:seqovl=664:seqovl_pattern=tls_max:strategy=stock_missing_199_tcp_14:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_15:stier=k --lua-desync=fake:blob=tls_max:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_15:stier=k --lua-desync=multisplit:pos=1:seqovl=664:seqovl_pattern=tls_max:strategy=stock_missing_199_tcp_15:stier=k --lua-desync=fake:blob=zero256:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_15:stier=k --lua-desync=multisplit:payload=all:pos=1:seqovl=664:seqovl_pattern=tls_max:strategy=stock_missing_199_tcp_15:stier=k
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero:strategy=stock_missing_199_tcp_16:stier=k
+--lua-desync=fake:blob=fake_stun:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_17:stier=k --lua-desync=fake:blob=tls_max:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_17:stier=k --lua-desync=multisplit:pos=1:seqovl=664:seqovl_pattern=tls_max:strategy=stock_missing_199_tcp_17:stier=k
+--lua-desync=fake:blob=fake_stun:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_18:stier=k --lua-desync=fake:blob=tls_max:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_18:stier=k --lua-desync=multisplit:pos=1:seqovl=664:seqovl_pattern=tls_max:strategy=stock_missing_199_tcp_18:stier=k --lua-desync=fake:blob=zero256:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_18:stier=k --lua-desync=multisplit:payload=all:pos=1:seqovl=664:seqovl_pattern=tls_max:strategy=stock_missing_199_tcp_18:stier=k
+--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:ip_id=zero:strategy=stock_missing_199_tcp_19:stier=k
+--lua-desync=multisplit:payload=all:pos=2:seqovl=652:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_20:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:tls_mod=rnd,dupsid,sni=www.google.com:ip_id=zero:strategy=stock_missing_199_tcp_21:stier=k --lua-desync=fake:blob=fake_default_http:tcp_ts=-600000:ip_id=zero:strategy=stock_missing_199_tcp_21:stier=k --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero:nofake2:strategy=stock_missing_199_tcp_21:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_22:stier=k --lua-desync=fake:blob=fake_default_http:tcp_ts=-600000:strategy=stock_missing_199_tcp_22:stier=k --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:nofake2:strategy=stock_missing_199_tcp_22:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:tls_mod=rnd,dupsid,sni=ya.ru:strategy=stock_missing_199_tcp_23:stier=k --lua-desync=fake:blob=fake_http_max:tcp_ts=-600000:strategy=stock_missing_199_tcp_23:stier=k --lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000:nofake2:strategy=stock_missing_199_tcp_23:stier=k
+--lua-desync=fake:blob=tls_google:tcp_seq=1000:repeats=6:ip_id=zero:strategy=stock_missing_199_tcp_24:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=1000:repeats=6:ip_id=zero:strategy=stock_missing_199_tcp_24:stier=k --lua-desync=multisplit:pos=2:ip_id=zero:strategy=stock_missing_199_tcp_24:stier=k
+--lua-desync=fake:blob=tls_google:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_25:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_25:stier=k --lua-desync=multisplit:pos=2:strategy=stock_missing_199_tcp_25:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_26:stier=k --lua-desync=fake:blob=tls_google:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_26:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_26:stier=k --lua-desync=multisplit:pos=2:strategy=stock_missing_199_tcp_26:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_27:stier=k --lua-desync=fake:blob=tls_google:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_27:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_27:stier=k --lua-desync=fake:blob=zero256:tcp_seq=1000:repeats=6:strategy=stock_missing_199_tcp_27:stier=k --lua-desync=multisplit:payload=all:pos=2:strategy=stock_missing_199_tcp_27:stier=k
+--lua-desync=multisplit:payload=all:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_28:stier=k
+--lua-desync=multisplit:pos=2,sniext+1:seqovl=679:seqovl_pattern=tls_google:ip_id=zero:strategy=stock_missing_199_tcp_29:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=6:ip_id=zero:strategy=stock_missing_199_tcp_30:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=2:repeats=6:ip_id=zero:strategy=stock_missing_199_tcp_30:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_31:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_31:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_32:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_32:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_33:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_33:stier=k --lua-desync=fake:blob=zero256:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_33:stier=k
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:repeats=4:ip_id=zero:strategy=stock_missing_199_tcp_34:stier=k
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:repeats=4:strategy=stock_missing_199_tcp_35:stier=k
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4:strategy=stock_missing_199_tcp_36:stier=k
+--lua-desync=hostfakesplit:payload=all:host=ozon.ru:tcp_ts=-600000:repeats=4:strategy=stock_missing_199_tcp_37:stier=k
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:repeats=4:strategy=stock_missing_199_tcp_38:stier=k
+--lua-desync=fake:blob=tls_zero4:tcp_seq=-10000:repeats=11:ip_id=zero:strategy=stock_missing_199_tcp_39:stier=k --lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com:ip_id=zero:strategy=stock_missing_199_tcp_39:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=-10000:repeats=11:ip_id=zero:strategy=stock_missing_199_tcp_39:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_id=zero:strategy=stock_missing_199_tcp_39:stier=k
+--lua-desync=fake:blob=tls_zero4:tcp_seq=-10000:repeats=11:strategy=stock_missing_199_tcp_40:stier=k --lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_40:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=-10000:repeats=11:strategy=stock_missing_199_tcp_40:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_missing_199_tcp_40:stier=k
+--lua-desync=fake:blob=tls_zero4:tcp_seq=-10000:repeats=11:strategy=stock_missing_199_tcp_41:stier=k --lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_41:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=-10000:repeats=11:strategy=stock_missing_199_tcp_41:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_missing_199_tcp_41:stier=k
+--lua-desync=fake:blob=tls_zero4:tcp_seq=-10000:repeats=11:strategy=stock_missing_199_tcp_42:stier=k --lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_42:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=-10000:repeats=11:strategy=stock_missing_199_tcp_42:stier=k --lua-desync=fake:blob=zero256:tcp_seq=-10000:repeats=11:strategy=stock_missing_199_tcp_42:stier=k --lua-desync=multidisorder_legacy:payload=all:pos=1,midsld:strategy=stock_missing_199_tcp_42:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:ip_id=zero:strategy=stock_missing_199_tcp_43:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=2:repeats=8:ip_id=zero:strategy=stock_missing_199_tcp_43:stier=k --lua-desync=fakedsplit:pos=1:tcp_seq=2:repeats=8:ip_id=zero:strategy=stock_missing_199_tcp_43:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_44:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=2:repeats=8:strategy=stock_missing_199_tcp_44:stier=k --lua-desync=fakedsplit:pos=1:tcp_seq=2:repeats=8:strategy=stock_missing_199_tcp_44:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_45:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=2:repeats=8:strategy=stock_missing_199_tcp_45:stier=k --lua-desync=fakedsplit:pos=1:tcp_seq=2:repeats=8:strategy=stock_missing_199_tcp_45:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_46:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=2:repeats=8:strategy=stock_missing_199_tcp_46:stier=k --lua-desync=fake:blob=zero256:tcp_seq=2:repeats=8:strategy=stock_missing_199_tcp_46:stier=k --lua-desync=fakedsplit:payload=all:pos=1:tcp_seq=2:repeats=8:strategy=stock_missing_199_tcp_46:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=10000000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:ip_id=zero:strategy=stock_missing_199_tcp_47:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=10000000:repeats=8:ip_id=zero:strategy=stock_missing_199_tcp_47:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero:strategy=stock_missing_199_tcp_47:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=10000000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_48:stier=k --lua-desync=fake:blob=fake_default_http:tcp_seq=10000000:repeats=8:strategy=stock_missing_199_tcp_48:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_48:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=10000000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_49:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=10000000:repeats=8:strategy=stock_missing_199_tcp_49:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_49:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=10000000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_50:stier=k --lua-desync=fake:blob=fake_http_max:tcp_seq=10000000:repeats=8:strategy=stock_missing_199_tcp_50:stier=k --lua-desync=fake:blob=zero256:tcp_seq=10000000:repeats=8:strategy=stock_missing_199_tcp_50:stier=k --lua-desync=multisplit:payload=all:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_50:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:ip_id=zero:strategy=stock_missing_199_tcp_51:stier=k --lua-desync=fake:blob=fake_default_http:tcp_ts=-600000:repeats=8:ip_id=zero:strategy=stock_missing_199_tcp_51:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:ip_id=zero:strategy=stock_missing_199_tcp_51:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_52:stier=k --lua-desync=fake:blob=fake_default_http:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_52:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_52:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_53:stier=k --lua-desync=fake:blob=fake_http_max:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_53:stier=k --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_53:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_missing_199_tcp_54:stier=k --lua-desync=fake:blob=fake_http_max:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_54:stier=k --lua-desync=fake:blob=zero256:tcp_ts=-600000:repeats=8:strategy=stock_missing_199_tcp_54:stier=k --lua-desync=multisplit:payload=all:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_missing_199_tcp_54:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_55:stier=k --lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_55:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_55:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_56:stier=k --lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_56:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_56:stier=k --lua-desync=fake:blob=zero256:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_56:stier=k
+--lua-desync=fake:blob=tls_google:tcp_seq=2:ip_id=zero:repeats=6:strategy=stock_missing_199_tcp_57:stier=k
+--lua-desync=fake:blob=tls_google:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_58:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_59:stier=k --lua-desync=fake:blob=tls_google:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_59:stier=k --lua-desync=fake:blob=http_max:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_59:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_60:stier=k --lua-desync=fake:blob=tls_google:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_60:stier=k --lua-desync=fake:blob=http_max:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_60:stier=k --lua-desync=fake:blob=zero256:tcp_seq=2:repeats=6:strategy=stock_missing_199_tcp_60:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_61:stier=k --lua-desync=fake:blob=tls_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_61:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_61:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_62:stier=k --lua-desync=fake:blob=tls_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_62:stier=k --lua-desync=fake:blob=http_max:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_62:stier=k --lua-desync=fake:blob=zero256:tcp_ts=-600000:repeats=6:strategy=stock_missing_199_tcp_62:stier=k
+--lua-desync=multisplit:seqovl=681:seqovl_pattern=stun_pat:strategy=stock_builtin_coverage_tcp_003:stier=k
+--lua-desync=send:repeats=2:strategy=stock_builtin_coverage_tcp_004:stier=k --lua-desync=syndata:blob=stun_pat:strategy=stock_builtin_coverage_tcp_004:stier=k --lua-desync=multisplit:seqovl=1000:seqovl_pattern=stun_pat:strategy=stock_builtin_coverage_tcp_004:stier=k
+--lua-desync=send:repeats=2:strategy=stock_builtin_coverage_tcp_005:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_builtin_coverage_tcp_005:stier=k --lua-desync=multisplit:pos=midsld:strategy=stock_builtin_coverage_tcp_005:stier=k
+--lua-desync=send:repeats=2:strategy=stock_builtin_coverage_tcp_006:stier=k --lua-desync=syndata:blob=fake_tls_7:strategy=stock_builtin_coverage_tcp_006:stier=k --lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:ip6_hopbyhop2:strategy=stock_builtin_coverage_tcp_006:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=stock_builtin_coverage_tcp_006:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=6:strategy=stock_builtin_coverage_tcp_009:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ts=-600000:repeats=8:strategy=stock_builtin_coverage_tcp_010:stier=k
+--lua-desync=fake:blob=fake_stun:tcp_ts=-600000:repeats=8:strategy=stock_builtin_coverage_tcp_011:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:tls_mod=rnd,dupsid,sni=ya.ru:strategy=stock_builtin_coverage_tcp_012:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_seq=1000:repeats=6:strategy=stock_builtin_coverage_tcp_013:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:strategy=stock_builtin_coverage_tcp_014:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=6:strategy=stock_builtin_coverage_tcp_015:stier=k
+--lua-desync=fake:blob=tls_zero4:tcp_seq=-10000:repeats=11:strategy=stock_builtin_coverage_tcp_016:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=2:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_builtin_coverage_tcp_017:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_seq=10000000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_builtin_coverage_tcp_018:stier=k
+--lua-desync=fake:blob=fake_default_tls:tcp_ts=-600000:repeats=8:tls_mod=rnd,dupsid,sni=www.google.com:strategy=stock_builtin_coverage_tcp_019:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_ts=-600000:repeats=6:strategy=stock_builtin_coverage_tcp_020:stier=k
+--lua-desync=fake:blob=tls_stun:tcp_seq=2:repeats=6:strategy=stock_builtin_coverage_tcp_021:stier=k
+--lua-desync=fake_close:flags=RA:shift=-66000:repeats=2:strategy=stock_builtin_coverage_tcp_022:stier=k --lua-desync=fake_close:flags=FA:shift=-66000:strategy=stock_builtin_coverage_tcp_022:stier=k --lua-desync=multisplit:pos=1,midsld:strategy=stock_builtin_coverage_tcp_022:stier=k
+--lua-desync=fake:blob=stun_pat:tcp_ack=-66000:tcp_ts_up:repeats=3:strategy=stock_builtin_coverage_tcp_023:stier=k --lua-desync=multisplit:pos=1,midsld:strategy=stock_builtin_coverage_tcp_023:stier=k
+--lua-desync=tlsrec:pos=midsld:oneseg:strategy=stock_builtin_coverage_tcp_024:stier=k
+--lua-desync=fake:blob=fake_stun_as_tls:tcp_ack=-66000:tcp_ts_up:repeats=3:strategy=stock_builtin_coverage_tcp_025:stier=k --lua-desync=multisplit:pos=1,midsld:strategy=stock_builtin_coverage_tcp_025:stier=k
+--lua-desync=fakemultisplit:fake_blob=tls_google:pos=1,host+2,midsld,sniext+1,endhost-1:repeats=6:tcp_ack=-66000:seqovl=652:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:strategy=fakemultisplit_google_ultra:stier=e
+--lua-desync=fakemultidisorder:fake_blob=tls_google:pos=1,host+2,midsld,sniext+1,endhost-1:fake_all:repeats=6:tcp_ack=-66000:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:seqovl=host:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:strategy=fakemultidisorder_google_ultra:stier=e
+--lua-desync=multisplit:seqovl=700:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=multisplit_tls_google_700:stier=e
+--lua-desync=multidisorder:seqovl=700:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=multidisorder_tls_google_700:stier=e
+--lua-desync=multisplit:seqovl=1000:seqovl_pattern=tls_google:strategy=multisplit_tls_google_1000:stier=e
+--lua-desync=multidisorder:seqovl=1000:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=multidisorder_tls_google_1000:stier=e
+--lua-desync=multisplit:pos=midsld:strategy=multisplit_midsld:stier=e
+--lua-desync=multidisorder_legacy:seqovl=211:seqovl_pattern=tls5:strategy=multidisorder_legacy_seqovl_211:stier=e
+--lua-desync=multidisorder_legacy:seqovl=652:seqovl_pattern=tls5:strategy=multidisorder_legacy_seqovl_652:stier=e
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:strategy=multidisorder_legacy_badseq:stier=e --lua-desync=multidisorder_legacy:pos=1,midsld:tcp_ack=-66000:strategy=multidisorder_legacy_badseq:stier=e
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_md5:strategy=multidisorder_legacy_md5sig:stier=e --lua-desync=multidisorder_legacy:pos=1,midsld:tcp_md5:strategy=multidisorder_legacy_md5sig:stier=e
+--lua-desync=multidisorder_legacy:pos=1,midsld:strategy=multidisorder_legacy_midsld:stier=e
+--lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=multidisorder_legacy_autottl:stier=e
+--lua-desync=multidisorder_legacy:pos=sniext+1,midsld:seqovl=652:strategy=multidisorder_legacy_sniext:stier=e
+--lua-desync=discord_window_collapse:pos=host:strategy=discord_window_collapse:stier=e
+--lua-desync=discord_router_alert:split=true:strategy=discord_router_alert:stier=e
+--lua-desync=discord_ecn_exploit:disorder=true:strategy=discord_ecn_exploit:stier=e
+--lua-desync=discord_timestamp_travel:offset_sec=7200:split=true:strategy=discord_timestamp_travel:stier=e
+--lua-desync=discord_urgent_sni:urgent_pos=midsld:strategy=discord_urgent_sni:stier=e
+--lua-desync=discord_ultimate_combo:fakes=2:ttl=3:pos=host:pos2=endhost:strategy=discord_ultimate_combo:stier=e
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:tcp_ts_up:ip_id=zero:strategy=flowseal_exp_1100_google:stier=e
+--lua-desync=fake:blob=tls_max:tcp_ts=-600000:tcp_ts_up:repeats=4:strategy=flowseal_exp_1100_tcp:stier=e --lua-desync=multisplit:pos=1:seqovl=480:seqovl_pattern=stun2:strategy=flowseal_exp_1100_tcp:stier=e
+--lua-desync=multisplit:blob=fake_default_tls:tcp_ts=-1000:pos=2:nodrop:repeats=4:strategy=multisplit_fake_tls_hostfakesplit_rzd:stier=e --lua-desync=hostfakesplit:host=rzd.ru:midhost=host-2:badsum:tcp_ack=-66000:tcp_ts_up:strategy=multisplit_fake_tls_hostfakesplit_rzd:stier=e
+--lua-desync=multisplit:pos=1:seqovl=568:seqovl_pattern=tls_4pda:payload=~empty:strategy=flowseal_1103_general_game_other:stier=e
+--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:payload=~empty:strategy=flowseal_1103_alt2_game_other:stier=e
+--lua-desync=syndata:strategy=flowseal_1103_alt5_game_other:stier=e --lua-desync=multidisorder_legacy:pos=2:payload=~empty:strategy=flowseal_1103_alt5_game_other:stier=e
+--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:payload=~empty:strategy=flowseal_1103_alt6_game_other:stier=e
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:tcp_ts_up:ip_id=zero:repeats=4:strategy=flowseal_1103_alt9_google_main:stier=e
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_ts_up:tcp_md5:repeats=4:strategy=flowseal_1103_alt9_tcp_main:stier=e
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:tcp_ts_up:repeats=4:strategy=flowseal_1103_alt9_discord_main:stier=e
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_ts_up:repeats=4:strategy=flowseal_1103_alt9_ipset_main:stier=e
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:tcp_ts_up:strategy=flowseal_1103_alt13_google_main:stier=e
+--lua-desync=wssize:wsize=1:scale=1:strategy=wssize_1_1_multidisorder_complex:stier=e --lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=wssize_1_1_multidisorder_complex:stier=e
+--lua-desync=wssize:wsize=1:scale=1:strategy=wssize_1_1_multisplit_complex:stier=e --lua-desync=multisplit:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=wssize_1_1_multisplit_complex:stier=e
+--new
+--filter-l7=http
+--filter-tcp=80
+--hostlist-exclude=user/lua/whitelist.txt
+--in-range=-d1000
+--out-range=-d10
+--lua-desync=orchestra:key=http:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=http_req
+--lua-desync=multisplit:pos=host+1:strategy=split:stier=r
+--lua-desync=multidisorder:pos=host+1:strategy=disorder:stier=r
+--lua-desync=fakedsplit:pos=host+1:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fakedsplit_host:stier=r
+--lua-desync=fake:blob=fake_default_http:tcp_seq=-10000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_badseq_disorder:stier=r --lua-desync=multidisorder:pos=host+1:strategy=fake_badseq_disorder:stier=r
+--lua-desync=http_aggressive:fakes=5:ttl_start=1:ttl_step=1:split_host:disorder:strategy=http_aggressive:stier=r
+--lua-desync=http_multidisorder:strategy=http_multidisorder:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=5:ip_ttl=1:ip6_ttl=1:strategy=http_fake_multidisorder:stier=r --lua-desync=http_multidisorder:strategy=http_fake_multidisorder:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=6:ip_autottl=2,3-20:ip6_autottl=2,3-20:tcp_md5:strategy=mgts_http_v1:stier=r --lua-desync=multidisorder:pos=host+1:strategy=mgts_http_v1:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=6:tcp_ack=-66000:tcp_ts_up:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=mgts_http_v2:stier=r --lua-desync=multidisorder:pos=host+1,method+2:strategy=mgts_http_v2:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=6:ip_ttl=1:ip6_ttl=1:strategy=http_fake_flood_6:stier=r --lua-desync=multidisorder:pos=host+1,method+2:strategy=http_fake_flood_6:stier=r
+--lua-desync=fakedsplit:pos=host+1:ip_autottl=2,3-20:ip6_autottl=2,3-20:tcp_md5:strategy=http_fakedsplit_autottl:stier=r
+--lua-desync=fakeddisorder:pos=host+1:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=http_fakeddisorder_host:stier=r
+--lua-desync=fakeddisorder:pos=host+1:ip_autottl=0,3-20:ip6_autottl=0,3-20:tcp_md5:strategy=http_fakeddisorder_md5:stier=r
+--lua-desync=fakeddisorder:pos=host+1:ip_ttl=1:ip6_ttl=1:strategy=http_fakeddisorder_ttl1:stier=r
+--lua-desync=fakeddisorder:pos=host+1:ip_ttl=2:ip6_ttl=2:tcp_md5:strategy=http_fakeddisorder_ttl2:stier=r
+--lua-desync=fakeddisorder:pos=host+1:tcp_seq=-10000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=http_fakeddisorder_badseq:stier=r
+--lua-desync=fakeddisorder:pos=host+1:seqovl=2:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=http_fakeddisorder_seqovl:stier=r
+--lua-desync=fakeddisorder:pos=method+2,host+1:ip_autottl=0,3-20:ip6_autottl=0,3-20:tcp_md5:strategy=http_fakeddisorder_method_host:stier=r
+--lua-desync=fakeddisorder:pos=1,method+2,host+1:seqovl=2:ip_ttl=2:ip6_ttl=2:tcp_md5:strategy=http_fakeddisorder_multi:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=4:ip_ttl=1:ip6_ttl=1:strategy=http_fake_fakeddisorder:stier=r --lua-desync=fakeddisorder:pos=host+1:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=http_fake_fakeddisorder:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=4:ip_autottl=2,3-20:ip6_autottl=2,3-20:tcp_md5:strategy=http_combo_mgts:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_combo_mgts:stier=r
+--lua-desync=send:repeats=2:tcp_md5:strategy=http_dup_fake_disorder:stier=r --lua-desync=fake:blob=fake_default_http:repeats=4:ip_ttl=2:ip6_ttl=2:tcp_md5:strategy=http_dup_fake_disorder:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_dup_fake_disorder:stier=r
+--lua-desync=multidisorder:pos=1,method+2,host+1,sld+1:strategy=http_syndata_disorder_multi:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=10:ip_ttl=1:ip6_ttl=1:tcp_md5:strategy=http_fake_flood_syndata:stier=r --lua-desync=syndata:strategy=http_fake_flood_syndata:stier=r
+--lua-desync=multidisorder:pos=1,method+2,host+1,sld+1:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=http_disorder_4pos:stier=r
+--lua-desync=multidisorder:pos=host+1:seqovl=4:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=http_disorder_seqovl_4:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=6:ip_ttl=1:ip6_ttl=1:strategy=http_fake_disorder_seqovl:stier=r --lua-desync=multidisorder:pos=host+1:seqovl=4:strategy=http_fake_disorder_seqovl:stier=r
+--lua-desync=multisplit:pos=method+2:strategy=http_split_disorder_combo:stier=r --lua-desync=multidisorder:pos=host+1,sld+1:strategy=http_split_disorder_combo:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=4:ip_ttl=1:ip6_ttl=1:strategy=http_porno365_v1:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_porno365_v1:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=3:ip_ttl=1:ip6_ttl=1:strategy=http_porno365_v2:stier=r --lua-desync=fake:blob=fake_default_http:repeats=3:ip_ttl=2:ip6_ttl=2:strategy=http_porno365_v2:stier=r --lua-desync=fake:blob=fake_default_http:repeats=3:ip_ttl=3:ip6_ttl=3:strategy=http_porno365_v2:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_porno365_v2:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=6:badsum:strategy=http_badsum_only:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_badsum_only:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=6:badsum:tcp_seq=-50000:strategy=http_badsum_badseq:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_badsum_badseq:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=8:tcp_seq=-100000:ip_ttl=3:ip6_ttl=3:strategy=http_badseq_extreme:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_badseq_extreme:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=6:tcp_ack=-100000:tcp_ts_up:strategy=http_badack_extreme:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_badack_extreme:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=4:badsum:strategy=http_triple_fake:stier=r --lua-desync=fake:blob=fake_default_http:repeats=4:tcp_seq=-50000:strategy=http_triple_fake:stier=r --lua-desync=fake:blob=fake_default_http:repeats=4:ip_ttl=1:ip6_ttl=1:strategy=http_triple_fake:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_triple_fake:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=10:badsum:ip_ttl=2:ip6_ttl=2:strategy=http_mgts_killer_v1:stier=r --lua-desync=multidisorder:pos=1,host+1:seqovl=3:strategy=http_mgts_killer_v1:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=5:tcp_seq=-100000:ip_ttl=1:ip6_ttl=1:strategy=http_mgts_killer_v2:stier=r --lua-desync=fake:blob=fake_default_http:repeats=5:tcp_seq=-50000:ip_ttl=2:ip6_ttl=2:strategy=http_mgts_killer_v2:stier=r --lua-desync=multidisorder:pos=host+1,method+2:seqovl=2:strategy=http_mgts_killer_v2:stier=r
+--lua-desync=send:repeats=3:strategy=http_rst_race:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_rst_race:stier=r
+--lua-desync=http_seqovl_host:fake_host=www.google.com:strategy=http_seqovl_host_google:stier=r
+--lua-desync=http_seqovl_host:fake_host=www.yandex.ru:strategy=http_seqovl_host_yandex:stier=r
+--lua-desync=http_triple_seqovl:fake_host=www.google.com:strategy=http_triple_seqovl_attack:stier=r
+--lua-desync=http_mgts_combo:fake_host=www.google.com:strategy=http_mgts_combo_v1:stier=r
+--lua-desync=http_ipfrag:frag_size=24:strategy=http_ipfrag_24:stier=r
+--lua-desync=http_seqovl_host:fake_host=www.google.com:strategy=http_seqovl_disorder_combo:stier=r --lua-desync=multidisorder:pos=method+2,host+1:strategy=http_seqovl_disorder_combo:stier=r
+--lua-desync=http_garbage_prefix:mode=crlf:amount=50:strategy=http_garbage_prefix_crlf:stier=r
+--lua-desync=http_garbage_prefix:mode=mixed:amount=100:strategy=http_garbage_prefix_mixed:stier=r
+--lua-desync=http_pipeline_fake:fake_host=www.google.com:strategy=http_pipeline_fake_google:stier=r
+--lua-desync=http_pipeline_fake_v2:fake_host=www.google.com:badsum:strategy=http_pipeline_fake_v2_google:stier=r
+--lua-desync=http_header_shuffle:fake_host=www.google.com:strategy=http_header_shuffle_google:stier=r
+--lua-desync=http_host_bytesplit:max_parts=5:strategy=http_host_bytesplit_5:stier=r
+--lua-desync=http_methodeol_safe:strategy=http_methodeol_safe_only:stier=r
+--lua-desync=http_multi_crlf:count=5:strategy=http_multi_crlf_5:stier=r
+--lua-desync=http_mixed_prefix:strategy=http_mixed_prefix_only:stier=r
+--lua-desync=http_xpadding:strategy=http_xpadding_header:stier=r
+--lua-desync=http_simple_bypass:prefix=\r\n:hostcase=HoSt:strategy=http_simple_bypass_crlf:stier=r
+--lua-desync=http_garbage_prefix:mode=crlf:amount=50:strategy=http_combo_garbage_hostcase_split:stier=r --lua-desync=http_hostcase:spell=HoSt:strategy=http_combo_garbage_hostcase_split:stier=r --lua-desync=multisplit:pos=1,host+1,midsld:strategy=http_combo_garbage_hostcase_split:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=20:ip_ttl=2:ip6_ttl=2:badsum:strategy=http_combo_fake_simple_bypass:stier=r --lua-desync=http_simple_bypass:prefix=\r\n:hostcase=HoSt:strategy=http_combo_fake_simple_bypass:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=15:ip_ttl=2:ip6_ttl=2:badsum:strategy=http_combo_fake_methodeol_safe:stier=r --lua-desync=http_methodeol_safe:strategy=http_combo_fake_methodeol_safe:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=15:ip_ttl=2:ip6_ttl=2:badsum:strategy=http_combo_fake_xpadding_split:stier=r --lua-desync=http_xpadding:strategy=http_combo_fake_xpadding_split:stier=r --lua-desync=multisplit:pos=1,host+1,midsld:strategy=http_combo_fake_xpadding_split:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=30:ip_ttl=1:ip6_ttl=1:badsum:tcp_md5:strategy=http_porno365_redirector_v1:stier=r --lua-desync=http_methodeol_safe:strategy=http_porno365_redirector_v1:stier=r --lua-desync=multidisorder:pos=1,host+1,midsld:strategy=http_porno365_redirector_v1:stier=r
+--lua-desync=http_pipeline_fake_v2:fake_host=www.google.com:badsum:strategy=http_porno365_redirector_v2:stier=r --lua-desync=multidisorder:pos=host+1:strategy=http_porno365_redirector_v2:stier=r
+--lua-desync=fake:blob=fake_default_http:repeats=20:ip_ttl=1:ip6_ttl=1:badsum:strategy=http_porno365_redirector_v3:stier=r --lua-desync=http_garbage_prefix:mode=crlf:amount=30:strategy=http_porno365_redirector_v3:stier=r --lua-desync=http_header_shuffle:fake_host=www.google.com:strategy=http_porno365_redirector_v3:stier=r --lua-desync=multidisorder:pos=1,host+1:strategy=http_porno365_redirector_v3:stier=r
+--lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=multidisorder_complex:stier=s
+--lua-desync=fake:blob=fake_default_http:ip_ttl=1:ip6_ttl=1:strategy=fake_ttl1:stier=k
+--lua-desync=fake:blob=fake_default_http:ip_ttl=1:ip6_ttl=1:strategy=fake_ttl1_disorder:stier=k --lua-desync=multidisorder:pos=host+1:strategy=fake_ttl1_disorder:stier=k
+--lua-desync=fake:blob=fake_default_http:repeats=5:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_repeats:stier=k
+--lua-desync=multidisorder:pos=method+2,host+1:strategy=disorder_method:stier=k
+--lua-desync=fakedsplit:pos=method+2:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fakedsplit_method:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_seq=-10000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_badseq:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_ack=-66000:tcp_ts_up:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_badack:stier=k
+--lua-desync=multisplit:pos=1,method+2,host+1,sld+1:strategy=split_multi:stier=k
+--lua-desync=fake:blob=fake_default_http:ip_ttl=3:ip6_ttl=3:strategy=fake_ttl_split:stier=k --lua-desync=multisplit:pos=host+1:strategy=fake_ttl_split:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_md5:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_md5_disorder:stier=k --lua-desync=multidisorder:pos=host+1:strategy=fake_md5_disorder:stier=k
+--lua-desync=send:repeats=2:tcp_md5:strategy=fake_multisplit_2_fake_http:stier=k --lua-desync=fake:blob=0x0F0F0F0F:tcp_md5:strategy=fake_multisplit_2_fake_http:stier=k --lua-desync=multisplit:pos=sld+1:seqovl=2:tcp_md5:strategy=fake_multisplit_2_fake_http:stier=k
+--lua-desync=fake:blob=0x0E0E0F0E:tcp_md5:strategy=fake_multisplit_seqovl_pos_fake_http:stier=k --lua-desync=multisplit:pos=host+1:seqovl=2:strategy=fake_multisplit_seqovl_pos_fake_http:stier=k
+--lua-desync=fake:blob=0x0F0F0F0F:tcp_md5:strategy=fake_multisplit_seqovl_pos_fake_http_2:stier=k --lua-desync=multisplit:pos=host+1:seqovl=2:strategy=fake_multisplit_seqovl_pos_fake_http_2:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_md5:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_multisplit_md5sig_autottl:stier=k --lua-desync=multisplit:pos=sld+1:strategy=fake_multisplit_md5sig_autottl:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_md5:strategy=dronator_4_3:stier=k --lua-desync=multisplit:strategy=dronator_4_3:stier=k
+--lua-desync=send:repeats=2:tcp_md5:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=multisplit_17:stier=k --lua-desync=fake:blob=fake_default_http:tcp_md5:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=multisplit_17:stier=k --lua-desync=multisplit:pos=2,midsld:strategy=multisplit_17:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_md5:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=general_altv2_161_original:stier=k --lua-desync=multisplit:strategy=general_altv2_161_original:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_ack=-2:tcp_ts_up:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=general_alt8_185:stier=k --lua-desync=multisplit:strategy=general_alt8_185:stier=k
+--lua-desync=multisplit:pos=1,3,5,7:strategy=multisplit_pos_1_3_5_7:stier=k
+--lua-desync=multisplit:pos=1,3,5,7:seqovl=2:strategy=multisplit_pos_1_3_5_7_2:stier=k
+--lua-desync=http_aggressive:fakes=3:ttl_start=1:strategy=http_aggressive_lite:stier=k
+--lua-desync=multisplit:pos=host+1:seqovl=2:strategy=http_split_seqovl_2:stier=k
+--lua-desync=multisplit:pos=host+1,method+2:seqovl=5:strategy=http_split_seqovl_5:stier=k
+--lua-desync=fake:blob=fake_default_http:tcp_flags_unset=ack:strategy=http_datanoack:stier=k --lua-desync=multidisorder:pos=host+1:tcp_flags_unset=ack:strategy=http_datanoack:stier=k
+--lua-desync=multidisorder:pos=1,method+2,host+1,sld+1:seqovl=4:strategy=http_no_fake_disorder:stier=k
+--lua-desync=http_ipfrag:frag_size=8:strategy=http_ipfrag_8:stier=k
+--lua-desync=http_hostmod:case=lower:strategy=http_hostmod_lower:stier=k
+--lua-desync=http_hostmod:case=upper:strategy=http_hostmod_upper:stier=k
+--lua-desync=http_hostmod:case=mixed:strategy=http_hostmod_mixed:stier=k
+--lua-desync=http_absolute_url:fake_host=www.google.com:strategy=http_absolute_url_google:stier=k
+--lua-desync=http_hostcase:spell=HoSt:strategy=http_hostcase_mixed:stier=k
+--lua-desync=http_methodeol:strategy=http_methodeol_shift:stier=k
+--lua-desync=http_methodeol:strategy=http_methodeol_shift_multisplit:stier=k --lua-desync=multisplit:pos=host+1:strategy=http_methodeol_shift_multisplit:stier=k
+--lua-desync=fake:blob=fake_default_http:repeats=10:ip_ttl=1:ip6_ttl=1:badsum:tcp_md5:strategy=http_fake_methodeol_shift_multisplit:stier=k --lua-desync=http_methodeol:strategy=http_fake_methodeol_shift_multisplit:stier=k --lua-desync=multisplit:pos=1,host+1,midsld:oob:strategy=http_fake_methodeol_shift_multisplit:stier=k
+--lua-desync=fake:blob=fake_default_http:repeats=10:ip_ttl=1:ip6_ttl=1:badsum:strategy=http_fake_methodeol_shift_multisplit_badsum:stier=k --lua-desync=http_methodeol:strategy=http_fake_methodeol_shift_multisplit_badsum:stier=k --lua-desync=multisplit:pos=1,host+1,midsld:strategy=http_fake_methodeol_shift_multisplit_badsum:stier=k
+--lua-desync=http_garbage_prefix:mode=spaces:amount=50:strategy=http_garbage_prefix_spaces:stier=k
+--lua-desync=http_pipeline_fake:fake_host=www.yandex.ru:strategy=http_pipeline_fake_yandex:stier=k
+--lua-desync=http_multi_crlf:count=10:strategy=http_multi_crlf_10:stier=k
+--lua-desync=http_simple_bypass:hostcase=HoSt:strategy=http_simple_bypass_hostonly:stier=k
+--lua-desync=http_method_obfuscate:strategy=http_method_obfuscate:stier=k
+--lua-desync=http_version_downgrade:strategy=http_version_downgrade:stier=k
+--lua-desync=http_fake_continuation:strategy=http_fake_continuation:stier=k
+--lua-desync=fake:blob=tls14:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:tls_mod=rnd,dupsid:strategy=stock_dead_by_daylight_game_filter_01:stier=k --lua-desync=multisplit:pos=sld+1:tcp_ack=-66000:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=stock_dead_by_daylight_game_filter_01:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,sni=www.google.com:repeats=3:tcp_ts=-600000:strategy=stock_dead_by_daylight_v2_game_filter_02:stier=k --lua-desync=fake:blob=tls_4pda:repeats=3:tcp_ts=-600000:strategy=stock_dead_by_daylight_v2_game_filter_02:stier=k
+--lua-desync=send:repeats=2:strategy=stock_dead_by_daylight_v2_game_filter_03:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_dead_by_daylight_v2_game_filter_03:stier=k --lua-desync=multisplit:seqovl=700:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=stock_dead_by_daylight_v2_game_filter_03:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:strategy=stock_default_game_filter_04:stier=k --lua-desync=fakedsplit:pattern=0x00:repeats=6:tcp_ts=-600000:strategy=stock_default_game_filter_04:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_multisplit_sni_game_filter_05:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_default_multisplit_sni_game_filter_05:stier=k --lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=tls_google:strategy=stock_default_multisplit_sni_game_filter_05:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_multisplit_stun_game_filter_06:stier=k --lua-desync=syndata:blob=tls_google:ip_autottl=-2,3-20:strategy=stock_default_multisplit_stun_game_filter_06:stier=k --lua-desync=multisplit:pos=1:seqovl=740:seqovl_pattern=stun_pat:strategy=stock_default_multisplit_stun_game_filter_06:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_07:stier=k --lua-desync=syndata:blob=stun_pat:strategy=stock_default_07:stier=k --lua-desync=tls_multisplit_sni:seqovl=652:seqovl_pattern=stun_pat:strategy=stock_default_07:stier=k
+--lua-desync=send:repeats=2:strategy=stock_preset_x_game_filter_08:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_preset_x_game_filter_08:stier=k --lua-desync=multidisorder:pos=1,host+2,sld+2,sld+5,sniext+1,sniext+2,endhost-2:seqovl=1:strategy=stock_preset_x_game_filter_08:stier=k
+--lua-desync=send:repeats=2:strategy=stock_preset_x_v2_game_filter_09:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_preset_x_v2_game_filter_09:stier=k --lua-desync=multisplit:pos=midsld:strategy=stock_preset_x_v2_game_filter_09:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:strategy=stock_general_alt_10:stier=k --lua-desync=fake:blob=fake_default_http:repeats=6:tcp_ts=-600000:strategy=stock_general_alt_10:stier=k --lua-desync=fakedsplit:pattern=0x00:repeats=6:tcp_ts=-600000:strategy=stock_general_alt_10:stier=k
+--lua-desync=fake:blob=tls_max:repeats=8:tcp_ts=-600000:strategy=stock_general_alt11_game_filter_12:stier=k --lua-desync=multisplit:pos=2:seqovl=664:seqovl_pattern=tls_max:repeats=8:tcp_ts=-600000:strategy=stock_general_alt11_game_filter_12:stier=k
+--lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:strategy=stock_general_alt2_game_filter_14:stier=k
+--lua-desync=syndata:blob=tls_google:repeats=11:tcp_ack=-66000:tcp_ts_up:strategy=stock_general_alt2_syndata_15:stier=k --lua-desync=multisplit:pos=2:seqovl=652:seqovl_pattern=tls_google:strategy=stock_general_alt2_syndata_15:stier=k
+--lua-desync=fake:blob=tls_google:tls_mod=rnd,dupsid,sni=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_16:stier=k --lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_game_filter_16:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_seq=1000:strategy=stock_general_alt4_game_filter_17:stier=k --lua-desync=multisplit:pos=2:strategy=stock_general_alt4_game_filter_17:stier=k
+--lua-desync=fake:blob=tls_google:tls_mod=rnd,dupsid,sni=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_16_v2:stier=k --lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_16_v2:stier=k --lua-desync=fake:blob=fake_default_http:tcp_ts=-600000:strategy=stock_general_alt3_16_v2:stier=k --lua-desync=hostfakesplit:host=ya.ru:tcp_ts=-600000:strategy=stock_general_alt3_16_v2:stier=k
+--lua-desync=syndata:strategy=stock_general_alt5_game_filter_18:stier=k --lua-desync=multidisorder:pos=2:strategy=stock_general_alt5_game_filter_18:stier=k
+--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:strategy=stock_general_alt6_game_filter_19:stier=k
+--lua-desync=syndata:strategy=stock_general_alt7_game_filter_20:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_seq=2:strategy=stock_general_alt8_game_filter_21:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_seq=2:strategy=stock_general_alt8_22:stier=k --lua-desync=fake:blob=fake_default_http:repeats=6:tcp_seq=2:strategy=stock_general_alt8_22:stier=k
+--lua-desync=hostfakesplit:host=ozon.ru:repeats=4:tcp_ts=-600000:strategy=stock_general_alt9_1_9_4_game_filter_23:stier=k
+--lua-desync=fake:blob=0x00000000:repeats=11:tcp_ack=-66000:tcp_ts_up:strategy=stock_general_fake_tls_auto_game_filter_24:stier=k --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=11:tcp_ack=-66000:tcp_ts_up:strategy=stock_general_fake_tls_auto_game_filter_24:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:repeats=11:strategy=stock_general_fake_tls_auto_game_filter_24:stier=k
+--lua-desync=fake:blob=tls_google:repeats=6:tcp_ts=-600000:strategy=stock_general_simple_fake_game_filter_25:stier=k
+--lua-desync=fake:blob=tls_max:repeats=6:tcp_ts=-600000:strategy=stock_general_simple_fake_alt2_game_filter_26:stier=k
+--lua-desync=fake:blob=tls_max:repeats=6:tcp_ts=-600000:strategy=stock_general_simple_fake_alt2_27:stier=k --lua-desync=fake:blob=fake_default_http:repeats=6:tcp_ts=-600000:strategy=stock_general_simple_fake_alt2_27:stier=k
+--lua-desync=send:repeats=2:strategy=stock_dead_by_daylight_game_filter_01_v2:stier=k --lua-desync=syndata:blob=tls7:strategy=stock_dead_by_daylight_game_filter_01_v2:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_v3_game_filter_03:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_default_v3_game_filter_03:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=stock_default_v3_game_filter_03:stier=k
+--lua-desync=send:repeats=2:strategy=stock_default_v5_04:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_default_v5_04:stier=k --lua-desync=multisplit:seqovl=211:seqovl_pattern=tls5:strategy=stock_default_v5_04:stier=k
+--lua-desync=send:repeats=2:strategy=stock_preset_x_v2_game_filter_05:stier=k --lua-desync=syndata:blob=tls_google:strategy=stock_preset_x_v2_game_filter_05:stier=k --lua-desync=multisplit:seqovl=700:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=stock_preset_x_v2_game_filter_05:stier=k
+--lua-desync=syndata:strategy=stock_syndata_multidisorder_legacy_game_filter_06:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_syndata_multidisorder_legacy_game_filter_06:stier=k
+--lua-desync=send:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_07:stier=k --lua-desync=syndata:blob=fake_tls_7:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_07:stier=k --lua-desync=fake:blob=tls_google:repeats=11:tcp_md5:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_07:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_07:stier=k
+--lua-desync=send:repeats=2:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_08:stier=k --lua-desync=syndata:blob=fake_tls_8:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_08:stier=k --lua-desync=fake:blob=tls1:tls_mod=rnd,dupsid:tcp_md5:ip_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_08:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=stock_syndata_multidisorder_legacy_wow_game_fi_08:stier=k
+--lua-desync=send:strategy=stock_ultimate_main_riot_valorant_game_filter_09:stier=k --lua-desync=multidisorder:pos=1:strategy=stock_ultimate_main_riot_valorant_game_filter_09:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=8:tcp_seq=2:strategy=stock_general_fake_tls_auto_alt_game_filter_13:stier=k --lua-desync=fakedsplit:pos=2:repeats=8:tcp_seq=2:strategy=stock_general_fake_tls_auto_alt_game_filter_13:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=8:tcp_seq=1000:strategy=stock_general_fake_tls_auto_alt2_game_filter_14:stier=k --lua-desync=multisplit:pos=2:seqovl=681:seqovl_pattern=tls_google:repeats=8:strategy=stock_general_fake_tls_auto_alt2_game_filter_14:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:repeats=8:tcp_ts=-600000:strategy=stock_general_fake_tls_auto_alt3_game_filter_15:stier=k --lua-desync=multisplit:pos=2:seqovl=681:seqovl_pattern=tls_google:repeats=8:tcp_ts=-600000:strategy=stock_general_fake_tls_auto_alt3_game_filter_15:stier=k
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ack=-66000:repeats=11:strategy=stock_general_fake_tls_auto_v2_game_filter_16:stier=k --lua-desync=multidisorder:pos=1,midsld:tcp_ack=-66000:repeats=11:strategy=stock_general_fake_tls_auto_v2_game_filter_16:stier=k
+--lua-desync=syndata:strategy=stock_http80_18:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_http80_18:stier=k --lua-desync=syndata:strategy=stock_http80_18:stier=k --lua-desync=multidisorder_legacy:pos=1,midsld:strategy=stock_http80_18:stier=k
+--lua-desync=multidisorder_legacy:pos=1,midsld:strategy=multidisorder_legacy_1:stier=k
+--lua-desync=multidisorder:seqovl=700:seqovl_pattern=tls_google:tcp_flags_unset=ack:strategy=multisplit_seqovl700:stier=e
+--lua-desync=multisplit:pos=midsld:strategy=multisplit_midsld:stier=e
+--new
+--filter-l7=quic
+--filter-udp=443
+--in-range=-d100
+--out-range=-d100
+--lua-desync=orchestra:key=quic:udp_out=3:udp_in=1:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=quic_initial
+--lua-desync=fake:blob=quic_google:repeats=9:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=general_bf_32:stier=r
+--lua-desync=fake:blob=quic_test:repeats=2:payload=all:strategy=fake_2_n2_test_2:stier=r
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_tamper_11:stier=r --lua-desync=dht_dn:dn=2:strategy=fake_tamper_11:stier=r
+--lua-desync=fake:blob=fake_default_quic:repeats=11:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=fake_tamper_11_autottl:stier=r --lua-desync=dht_dn:dn=2:strategy=fake_tamper_11_autottl:stier=r
+--lua-desync=fake:blob=quic1:repeats=6:strategy=fake_6_1:stier=r
+--lua-desync=fake:blob=quic_vk:repeats=6:strategy=fake_6_vk_com:stier=r
+--lua-desync=fake:blob=quic_google:repeats=8:strategy=fake_8_google:stier=r
+--lua-desync=fake:blob=quic_google:repeats=6:strategy=fake_10_pattern:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_10_pattern:stier=r
+--lua-desync=fake:blob=quic2:repeats=7:strategy=fake_udplen:stier=r --lua-desync=udplen:increment=5:pattern=0xDEADBEEF:strategy=fake_udplen:stier=r
+--lua-desync=fake:blob=quic_test:repeats=7:strategy=fake_updlen_7_quic_cutoff:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_7_quic_cutoff:stier=r
+--lua-desync=fake:blob=quic_google:repeats=7:strategy=fake_updlen_7_quic_google:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_7_quic_google:stier=r
+--lua-desync=fake:blob=quic2:repeats=8:strategy=fake_updlen_10_pattern:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_10_pattern:stier=r
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_udplen_11:stier=r --lua-desync=udplen:increment=15:strategy=fake_udplen_11:stier=r
+--lua-desync=fake:blob=0x00:strategy=dronator_43:stier=s
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all:strategy=fake_blob_quic_google_repeats_10_autottl:stier=s
+--lua-desync=fake:blob=fake_default_quic:repeats=11:payload=all:strategy=fake_11_simple:stier=s
+--lua-desync=fake:repeats=6:blob=fake_default_quic:strategy=fake_2_n2:stier=k
+--lua-desync=fake:blob=stun_pat:repeats=6:strategy=fake_6_stun_pat:stier=k
+--lua-desync=fake:blob=quic_google:repeats=4:strategy=fake_4_google:stier=k
+--lua-desync=fake:blob=quic1:repeats=4:strategy=fake_4_quic1:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_12_n3:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_10_n2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=14:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_14_n3:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=11:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_tamper_11:stier=k --lua-desync=dht_dn:dn=2:strategy=ipset_fake_tamper_11:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_ttl=7:ip6_ttl=7:payload=all:strategy=ipset_fake_quic6_ttl7:stier=k
+--lua-desync=fake:blob=quic_google:repeats=15:ip_ttl=0:ip6_ttl=0:badsum:payload=all:strategy=fake_15_ttl0_md5sig:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:strategy=fake_6_google:stier=k
+--lua-desync=fake:blob=quic5:repeats=3:payload=all:strategy=fake_ipfrag2_quic5:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic5:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic5:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:payload=all:strategy=fake_ipfrag2_quic3:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic3:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic3:stier=k
+--lua-desync=fake:blob=quic7:repeats=3:strategy=fake_ipfrag2_quic7:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic7:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic7:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_udplen_2_quic3:stier=k --lua-desync=udplen:increment=2:strategy=fake_udplen_2_quic3:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_udplen_4_quic3:stier=k --lua-desync=udplen:increment=4:strategy=fake_udplen_4_quic3:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:strategy=fake_udplen_4_quic4:stier=k --lua-desync=udplen:increment=4:strategy=fake_udplen_4_quic4:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:strategy=fake_udplen_8_pattern1:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake_udplen_8_pattern1:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_udplen_8_pattern1_autottl:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake_udplen_8_pattern1_autottl:stier=k
+--lua-desync=fake:blob=quic7:repeats=2:strategy=fake_udplen_8_pattern2:stier=k --lua-desync=udplen:increment=8:pattern=0x0E0F0E0F:strategy=fake_udplen_8_pattern2:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:strategy=fake_udplen_8_pattern3:stier=k --lua-desync=udplen:increment=8:pattern=0xFEA82025:strategy=fake_udplen_8_pattern3:stier=k
+--lua-desync=fake:blob=quic5:repeats=2:strategy=fake_udplen_25:stier=k --lua-desync=udplen:increment=25:strategy=fake_udplen_25:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:strategy=fake_udplen_25_10:stier=k --lua-desync=udplen:increment=25:strategy=fake_udplen_25_10:stier=k
+--lua-desync=fake:blob=fake_quic:repeats=2:strategy=fake_repeat_2_quic:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:strategy=fake_quic_google_10:stier=k
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_quic_google_11:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:strategy=fake_quic_google_12:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:strategy=fake_quic_google_6:stier=k
+--lua-desync=fake:blob=tls_max:strategy=fake_tls_max:stier=k
+--lua-desync=fake:blob=quic_google:repeats=2:strategy=fake_quic_google_2:stier=k
+--lua-desync=fake:repeats=6:blob=fake_default_udp:strategy=fake_6_fake_default_udp:stier=k
+--lua-desync=pass:strategy=pass:stier=k
+--lua-desync=fake:blob=quic_google:repeats=2:payload=all:strategy=fake_quic_google_2_all:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:payload=all:strategy=fake_quic6_autottl_udplen:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake_quic6_autottl_udplen:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=12:strategy=stock_missing_199_udp_01:stier=k --lua-desync=fake:blob=zero64:repeats=12:strategy=stock_missing_199_udp_01:stier=k --lua-desync=fake:blob=fake_dbankcloud:payload=all:repeats=12:strategy=stock_missing_199_udp_01:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=10:strategy=stock_missing_199_udp_02:stier=k --lua-desync=fake:blob=zero64:repeats=10:strategy=stock_missing_199_udp_02:stier=k --lua-desync=fake:blob=fake_dbankcloud:payload=all:repeats=10:strategy=stock_missing_199_udp_02:stier=k
+--lua-desync=send:repeats=2:strategy=stock_builtin_coverage_udp_001:stier=k --lua-desync=syndata:blob=stun_pat:strategy=stock_builtin_coverage_udp_001:stier=k --lua-desync=hostfakesplit_multi:hosts=google.com,vimeo.com:tcp_ts=-1000:tcp_md5:repeats=2:strategy=stock_builtin_coverage_udp_001:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:payload=all:out_range=-n3:strategy=stock_builtin_coverage_udp_004:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=stock_builtin_coverage_udp_004:stier=k
+--lua-desync=fake:blob=stun_pat:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all:strategy=stock_builtin_coverage_udp_005:stier=k
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:payload=all:repeats=10:strategy=stock_builtin_coverage_udp_006:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=12:strategy=stock_builtin_coverage_udp_007:stier=k --lua-desync=fake:blob=zero64:repeats=12:strategy=stock_builtin_coverage_udp_007:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=12:strategy=stock_builtin_coverage_udp_007:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=10:strategy=stock_builtin_coverage_udp_008:stier=k --lua-desync=fake:blob=zero64:repeats=10:strategy=stock_builtin_coverage_udp_008:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=10:strategy=stock_builtin_coverage_udp_008:stier=k
+--lua-desync=drop:strategy=drop:stier=k
+--new
+--filter-l7=discord
+--in-range=-d100
+--out-range=-d100
+--lua-desync=orchestra:key=discord:udp_out=3:udp_in=1:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=discord_ip_discovery
+--lua-desync=fake:blob=0x00:repeats=6:strategy=fake_x6_stun_discord:stier=r
+--lua-desync=send:repeats=2:ip_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r --lua-desync=fake:blob=fake_default_udp:ip_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r --lua-desync=send:repeats=2:ip6_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r --lua-desync=fake:blob=fake_default_udp:ip6_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r
+--lua-desync=fake:blob=fake_default_udp:repeats=8:strategy=ipset_fake_cutoff_d3_repeats_8:stier=r
+--lua-desync=fake:blob=quic_google:strategy=fake_google_quic_cutoff_n2:stier=r
+--lua-desync=fake:blob=0x00000000000000000000000000000000:repeats=2:strategy=fake_stun_discord_16bytes:stier=r
+--lua-desync=fake:blob=0x00:repeats=4:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_stun_discord_autottl:stier=r
+--lua-desync=fake:blob=quic_google:repeats=2:payload=all:strategy=fake_2_n2_test:stier=r
+--lua-desync=fake:blob=quic_google:repeats=9:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=general_bf_32:stier=r
+--lua-desync=fake:blob=quic_test:repeats=2:strategy=fake_2_n2_test_2:stier=r
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_tamper_11:stier=r --lua-desync=dht_dn:dn=2:strategy=fake_tamper_11:stier=r
+--lua-desync=fake:blob=quic1:repeats=6:strategy=fake_6_1:stier=r
+--lua-desync=fake:blob=quic_vk:repeats=6:strategy=fake_6_vk_com:stier=r
+--lua-desync=fake:blob=quic_google:repeats=8:strategy=fake_8_google:stier=r
+--lua-desync=fake:blob=quic_google:repeats=6:strategy=fake_10_pattern:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_10_pattern:stier=r
+--lua-desync=fake:blob=quic2:repeats=7:strategy=fake_udplen:stier=r --lua-desync=udplen:increment=5:pattern=0xDEADBEEF:strategy=fake_udplen:stier=r
+--lua-desync=fake:blob=quic_test:repeats=7:strategy=fake_updlen_7_quic_cutoff:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_7_quic_cutoff:stier=r
+--lua-desync=fake:blob=quic_google:repeats=7:strategy=fake_updlen_7_quic_google:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_7_quic_google:stier=r
+--lua-desync=fake:blob=quic2:repeats=8:strategy=fake_updlen_10_pattern:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_10_pattern:stier=r
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_udplen_11:stier=r --lua-desync=udplen:increment=15:strategy=fake_udplen_11:stier=r
+--lua-desync=fake:blob=fake_default_udp:strategy=fake_simple:stier=s
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all:strategy=fake_blob_quic_google_repeats_10_autottl:stier=s
+--lua-desync=fake:blob=0x00:strategy=fake_stun_discord_0x00:stier=s
+--lua-desync=fake:blob=0x00:repeats=4:strategy=fake_x4_stun_discord:stier=s
+--lua-desync=fake:blob=fake_default_udp:repeats=6:strategy=fake_repeats_6:stier=s
+--lua-desync=fake:blob=fake_default_quic:repeats=11:strategy=fake_11_simple:stier=s
+--lua-desync=fake:blob=stun_pat:repeats=6:strategy=fake_6_stun_pat:stier=k
+--lua-desync=fake:blob=stun_pat:repeats=4:strategy=fake_4_stun_pat:stier=k
+--lua-desync=fake:blob=tls_max:strategy=stock_builtin_discord_voice_tls_max:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=11:strategy=fake_cutoff_d5_repeats_11:stier=k
+--lua-desync=fake:blob=quic1:strategy=fake_cutoff_d2_quic1:stier=k
+--lua-desync=fake:blob=quic_test:strategy=fake_quic_test_cutoff_d2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:strategy=fake_google_quic_cutoff_d3_repeats_6:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:strategy=fake_google_quic_cutoff_n5_repeats_10:stier=k
+--lua-desync=fake:repeats=6:blob=quic_google:strategy=fake_2_n2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:strategy=fake_2_n2_google:stier=k
+--lua-desync=fake:blob=quic_google:repeats=4:payload=all:strategy=fake_4_google:stier=k
+--lua-desync=fake:blob=quic1:repeats=4:strategy=fake_4_quic1:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_12_n2_apex:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_10_n2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=14:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_14_n3:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=11:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=ipset_fake_tamper_11:stier=k --lua-desync=dht_dn:dn=2:strategy=ipset_fake_tamper_11:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_ttl=7:ip6_ttl=7:payload=all:strategy=ipset_fake_quic6_ttl7:stier=k
+--lua-desync=fake:blob=quic_google:repeats=15:ip_ttl=0:ip6_ttl=0:badsum:strategy=fake_15_ttl0_md5sig:stier=k
+--lua-desync=fake:blob=quic5:repeats=3:strategy=fake_ipfrag2_quic5:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic5:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic5:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_ipfrag2_quic3:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic3:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic3:stier=k
+--lua-desync=fake:blob=quic7:repeats=3:strategy=fake_ipfrag2_quic7:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic7:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic7:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_udplen_2_quic3:stier=k --lua-desync=udplen:increment=2:strategy=fake_udplen_2_quic3:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_udplen_4_quic3:stier=k --lua-desync=udplen:increment=4:strategy=fake_udplen_4_quic3:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:strategy=fake_udplen_4_quic4:stier=k --lua-desync=udplen:increment=4:strategy=fake_udplen_4_quic4:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:strategy=fake_udplen_8_pattern1:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake_udplen_8_pattern1:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_udplen_8_pattern1_autottl:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake_udplen_8_pattern1_autottl:stier=k
+--lua-desync=fake:blob=quic7:repeats=2:strategy=fake_udplen_8_pattern2:stier=k --lua-desync=udplen:increment=8:pattern=0x0E0F0E0F:strategy=fake_udplen_8_pattern2:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:strategy=fake_udplen_8_pattern3:stier=k --lua-desync=udplen:increment=8:pattern=0xFEA82025:strategy=fake_udplen_8_pattern3:stier=k
+--lua-desync=fake:blob=quic5:repeats=2:strategy=fake_udplen_25:stier=k --lua-desync=udplen:increment=25:strategy=fake_udplen_25:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:strategy=fake_udplen_25_10:stier=k --lua-desync=udplen:increment=25:strategy=fake_udplen_25_10:stier=k
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_11_quic_bin:stier=k
+--lua-desync=fake:blob=quic_google:repeats=2:strategy=fake_2_n2_quic:stier=k
+--lua-desync=fake:blob=fake_quic:repeats=2:strategy=fake_repeat_2_quic:stier=k
+--lua-desync=fake:blob=quic_google:repeats=4:strategy=fake_4_google_quic:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=12:strategy=stock_missing_199_voice_01:stier=k --lua-desync=fake:blob=zero64:repeats=12:strategy=stock_missing_199_voice_01:stier=k --lua-desync=fake:blob=fake_dbankcloud:payload=all:repeats=12:strategy=stock_missing_199_voice_01:stier=k
+--lua-desync=fake:blob=fake_dbankcloud:repeats=6:strategy=stock_missing_199_voice_02:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=10:strategy=stock_missing_199_voice_03:stier=k --lua-desync=fake:blob=zero64:repeats=10:strategy=stock_missing_199_voice_03:stier=k --lua-desync=fake:blob=fake_dbankcloud:payload=all:repeats=10:strategy=stock_missing_199_voice_03:stier=k
+--lua-desync=fake:blob=fake_stun:repeats=3:strategy=stock_missing_199_voice_04:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=3:strategy=stock_missing_199_voice_04:stier=k
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:payload=all:repeats=10:strategy=stock_builtin_coverage_voice_001:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=12:strategy=stock_builtin_coverage_voice_002:stier=k --lua-desync=fake:blob=zero64:repeats=12:strategy=stock_builtin_coverage_voice_002:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=12:strategy=stock_builtin_coverage_voice_002:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:strategy=stock_builtin_coverage_voice_003:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=10:strategy=stock_builtin_coverage_voice_004:stier=k --lua-desync=fake:blob=zero64:repeats=10:strategy=stock_builtin_coverage_voice_004:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=10:strategy=stock_builtin_coverage_voice_004:stier=k
+--lua-desync=fake:blob=discord_active:repeats=6:strategy=flowseal_1103_general_voice_discord_stun:stier=e
+--lua-desync=fake:blob=discord_active:repeats=5:strategy=flowseal_1103_alt13_voice_discord_stun:stier=e
+--new
+--filter-l7=wireguard
+--filter-udp=51820
+--in-range=-d100
+--out-range=-d100
+--lua-desync=orchestra:key=wireguard:udp_out=3:udp_in=1:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=wireguard_initiation
+--new
+--filter-l7=mtproto
+--filter-tcp=443,5222
+--in-range=-d1000
+--out-range=-d10
+--lua-desync=orchestra:key=mtproto:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=mtproto_initial
+--new
+--filter-l7=dns
+--filter-udp=53
+--in-range=-d100
+--out-range=-d100
+--lua-desync=orchestra:key=dns:udp_out=3:udp_in=1:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=dns_query
+--payload=dns_response
+--lua-desync=drop:payload=all:strategy=dns_forged_drop:stier=k
+--new
+--filter-l7=stun
+--in-range=-d100
+--out-range=-d100
+--lua-desync=orchestra:key=stun:udp_out=3:udp_in=1:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=stun
+--lua-desync=fake:blob=0x00:repeats=6:strategy=fake_x6_stun_discord:stier=r
+--lua-desync=send:repeats=2:ip_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r --lua-desync=fake:blob=fake_default_udp:ip_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r --lua-desync=send:repeats=2:ip6_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r --lua-desync=fake:blob=fake_default_udp:ip6_autottl=0,3-20:strategy=ipv4_ipv6_dup_autottl:stier=r
+--lua-desync=fake:blob=fake_default_udp:repeats=8:strategy=ipset_fake_cutoff_d3_repeats_8:stier=r
+--lua-desync=fake:blob=quic_google:strategy=fake_google_quic_cutoff_n2:stier=r
+--lua-desync=fake:blob=0x00000000000000000000000000000000:repeats=2:strategy=fake_stun_discord_16bytes:stier=r
+--lua-desync=fake:blob=0x00:repeats=4:ip_autottl=0,3-20:ip6_autottl=0,3-20:strategy=fake_stun_discord_autottl:stier=r
+--lua-desync=fake:blob=quic_google:repeats=2:payload=all:strategy=fake_2_n2_test:stier=r
+--lua-desync=fake:blob=quic_google:repeats=9:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=general_bf_32:stier=r
+--lua-desync=fake:blob=quic_test:repeats=2:strategy=fake_2_n2_test_2:stier=r
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_tamper_11:stier=r --lua-desync=dht_dn:dn=2:strategy=fake_tamper_11:stier=r
+--lua-desync=fake:blob=quic1:repeats=6:strategy=fake_6_1:stier=r
+--lua-desync=fake:blob=quic_vk:repeats=6:strategy=fake_6_vk_com:stier=r
+--lua-desync=fake:blob=quic_google:repeats=8:strategy=fake_8_google:stier=r
+--lua-desync=fake:blob=quic_google:repeats=6:strategy=fake_10_pattern:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_10_pattern:stier=r
+--lua-desync=fake:blob=quic2:repeats=7:strategy=fake_udplen:stier=r --lua-desync=udplen:increment=5:pattern=0xDEADBEEF:strategy=fake_udplen:stier=r
+--lua-desync=fake:blob=quic_test:repeats=7:strategy=fake_updlen_7_quic_cutoff:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_7_quic_cutoff:stier=r
+--lua-desync=fake:blob=quic_google:repeats=7:strategy=fake_updlen_7_quic_google:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_7_quic_google:stier=r
+--lua-desync=fake:blob=quic2:repeats=8:strategy=fake_updlen_10_pattern:stier=r --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake_updlen_10_pattern:stier=r
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_udplen_11:stier=r --lua-desync=udplen:increment=15:strategy=fake_udplen_11:stier=r
+--lua-desync=fake:blob=fake_default_udp:strategy=fake_simple:stier=s
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all:strategy=fake_blob_quic_google_repeats_10_autottl:stier=s
+--lua-desync=fake:blob=0x00:strategy=fake_stun_discord_0x00:stier=s
+--lua-desync=fake:blob=0x00:repeats=4:strategy=fake_x4_stun_discord:stier=s
+--lua-desync=fake:blob=fake_default_udp:repeats=6:strategy=fake_repeats_6:stier=s
+--lua-desync=fake:blob=fake_default_quic:repeats=11:strategy=fake_11_simple:stier=s
+--lua-desync=fake:blob=stun_pat:repeats=6:strategy=fake_6_stun_pat:stier=k
+--lua-desync=fake:blob=stun_pat:repeats=4:strategy=fake_4_stun_pat:stier=k
+--lua-desync=fake:blob=tls_max:strategy=stock_builtin_discord_voice_tls_max:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=11:strategy=fake_cutoff_d5_repeats_11:stier=k
+--lua-desync=fake:blob=quic1:strategy=fake_cutoff_d2_quic1:stier=k
+--lua-desync=fake:blob=quic_test:strategy=fake_quic_test_cutoff_d2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:strategy=fake_google_quic_cutoff_d3_repeats_6:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:strategy=fake_google_quic_cutoff_n5_repeats_10:stier=k
+--lua-desync=fake:repeats=6:blob=quic_google:strategy=fake_2_n2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:strategy=fake_2_n2_google:stier=k
+--lua-desync=fake:blob=quic_google:repeats=4:payload=all:strategy=fake_4_google:stier=k
+--lua-desync=fake:blob=quic1:repeats=4:strategy=fake_4_quic1:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_12_n2_apex:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_10_n2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=14:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:strategy=ipset_fake_14_n3:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=11:ip_autottl=2,3-20:ip6_autottl=2,3-20:strategy=ipset_fake_tamper_11:stier=k --lua-desync=dht_dn:dn=2:strategy=ipset_fake_tamper_11:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_ttl=7:ip6_ttl=7:payload=all:strategy=ipset_fake_quic6_ttl7:stier=k
+--lua-desync=fake:blob=quic_google:repeats=15:ip_ttl=0:ip6_ttl=0:badsum:strategy=fake_15_ttl0_md5sig:stier=k
+--lua-desync=fake:blob=quic5:repeats=3:strategy=fake_ipfrag2_quic5:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic5:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic5:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_ipfrag2_quic3:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic3:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic3:stier=k
+--lua-desync=fake:blob=quic7:repeats=3:strategy=fake_ipfrag2_quic7:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake_ipfrag2_quic7:stier=k --lua-desync=drop:strategy=fake_ipfrag2_quic7:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_udplen_2_quic3:stier=k --lua-desync=udplen:increment=2:strategy=fake_udplen_2_quic3:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:strategy=fake_udplen_4_quic3:stier=k --lua-desync=udplen:increment=4:strategy=fake_udplen_4_quic3:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:strategy=fake_udplen_4_quic4:stier=k --lua-desync=udplen:increment=4:strategy=fake_udplen_4_quic4:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:strategy=fake_udplen_8_pattern1:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake_udplen_8_pattern1:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:strategy=fake_udplen_8_pattern1_autottl:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake_udplen_8_pattern1_autottl:stier=k
+--lua-desync=fake:blob=quic7:repeats=2:strategy=fake_udplen_8_pattern2:stier=k --lua-desync=udplen:increment=8:pattern=0x0E0F0E0F:strategy=fake_udplen_8_pattern2:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:strategy=fake_udplen_8_pattern3:stier=k --lua-desync=udplen:increment=8:pattern=0xFEA82025:strategy=fake_udplen_8_pattern3:stier=k
+--lua-desync=fake:blob=quic5:repeats=2:strategy=fake_udplen_25:stier=k --lua-desync=udplen:increment=25:strategy=fake_udplen_25:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:strategy=fake_udplen_25_10:stier=k --lua-desync=udplen:increment=25:strategy=fake_udplen_25_10:stier=k
+--lua-desync=fake:blob=quic_google:repeats=11:strategy=fake_11_quic_bin:stier=k
+--lua-desync=fake:blob=quic_google:repeats=2:strategy=fake_2_n2_quic:stier=k
+--lua-desync=fake:blob=fake_quic:repeats=2:strategy=fake_repeat_2_quic:stier=k
+--lua-desync=fake:blob=quic_google:repeats=4:strategy=fake_4_google_quic:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=12:strategy=stock_missing_199_voice_01:stier=k --lua-desync=fake:blob=zero64:repeats=12:strategy=stock_missing_199_voice_01:stier=k --lua-desync=fake:blob=fake_dbankcloud:payload=all:repeats=12:strategy=stock_missing_199_voice_01:stier=k
+--lua-desync=fake:blob=fake_dbankcloud:repeats=6:strategy=stock_missing_199_voice_02:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=10:strategy=stock_missing_199_voice_03:stier=k --lua-desync=fake:blob=zero64:repeats=10:strategy=stock_missing_199_voice_03:stier=k --lua-desync=fake:blob=fake_dbankcloud:payload=all:repeats=10:strategy=stock_missing_199_voice_03:stier=k
+--lua-desync=fake:blob=fake_stun:repeats=3:strategy=stock_missing_199_voice_04:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=3:strategy=stock_missing_199_voice_04:stier=k
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:payload=all:repeats=10:strategy=stock_builtin_coverage_voice_001:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=12:strategy=stock_builtin_coverage_voice_002:stier=k --lua-desync=fake:blob=zero64:repeats=12:strategy=stock_builtin_coverage_voice_002:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=12:strategy=stock_builtin_coverage_voice_002:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:strategy=stock_builtin_coverage_voice_003:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=10:strategy=stock_builtin_coverage_voice_004:stier=k --lua-desync=fake:blob=zero64:repeats=10:strategy=stock_builtin_coverage_voice_004:stier=k --lua-desync=fake:blob=fake_dbankcloud:repeats=10:strategy=stock_builtin_coverage_voice_004:stier=k
+--lua-desync=fake:blob=discord_active:repeats=6:strategy=flowseal_1103_general_voice_discord_stun:stier=e
+--lua-desync=fake:blob=discord_active:repeats=5:strategy=flowseal_1103_alt13_voice_discord_stun:stier=e
+--new
+--filter-l7=unknown
+--filter-udp=1-65535
+--in-range=-d100
+--out-range=-d100
+--lua-desync=orchestra:key=unknown:udp_out=3:udp_in=1:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--payload=all
+--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all:out_range=-d8:strategy=fake-quic_google-ttl-2_3-20-r10-all_68f3:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:out_range=-n2:strategy=fake-quic_google-r6-all_f9b2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:strategy=fake-quic_google-r6-all_8150:stier=k
+--lua-desync=fake:blob=quic_google:repeats=3:payload=all:strategy=fake-quic_google-r3-all_4c9f:stier=k
+--lua-desync=fake:blob=quic_google:repeats=2:payload=all:out_range=-n2:strategy=fake-quic_google-r2-all_dcae:stier=k
+--lua-desync=fake:blob=quic_google:repeats=4:payload=all:out_range=-d10:strategy=fake-quic_google-r4-all_c912:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:out_range=-d3:strategy=fake-quic_google-r6-all_6acb:stier=k
+--lua-desync=fake:blob=0x00000000000000000000000000000000:repeats=2:payload=all:out_range=-d10:strategy=fake-0x00000000000000000000000000000000-r2-all_2e7a:stier=k
+--lua-desync=fake:blob=0x00:payload=all:out_range=-d10:strategy=fake-0x00-all_bfdd:stier=k
+--lua-desync=fake:blob=fake_default_udp:payload=all:out_range=-d10:strategy=fake-fake_default_udp-all_eb6d:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=6:payload=all:out_range=-d10:strategy=fake-fake_default_udp-r6-all_b14c:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=6:payload=all:out_range=-d3:strategy=fake-fake_default_udp-r6-all_d296:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=8:payload=all:out_range=-d3:strategy=fake-fake_default_udp-r8-all_e08a:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=8:payload=all:out_range=-d4:strategy=fake-fake_default_udp-r8-all_0589:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=6:payload=all:out_range=-n4:strategy=fake-fake_default_udp-r6-all_32b9:stier=k
+--lua-desync=fake:blob=fake_default_udp:payload=all:out_range=-n3:strategy=fake-fake_default_udp-all_520b:stier=k
+--lua-desync=fake:blob=0x00:repeats=4:payload=all:out_range=-d10:strategy=fake-0x00-r4-all_700e:stier=k
+--lua-desync=fake:blob=0x00:repeats=6:payload=all:out_range=-d10:strategy=fake-0x00-r6-all_0959:stier=k
+--lua-desync=fake:blob=0x00:repeats=4:ip_autottl=0,3-20:ip6_autottl=0,3-20:payload=all:out_range=-d10:strategy=fake-0x00-r4-ttl0_3-20-all_15d4:stier=k
+--lua-desync=fake:blob=0x00:repeats=6:payload=all:out_range=-n2:strategy=fake-0x00-r6-all_063d:stier=k
+--lua-desync=fake:blob=fake_default_udp:repeats=11:payload=all:out_range=-d5:strategy=fake-fake_default_udp-r11-all_4f22:stier=k
+--lua-desync=send:repeats=2:ip_autottl=0,3-20:payload=all:strategy=send-r2-ttl0_3-20-all+fake-fake_default_udp-ttl0_be43:stier=k --lua-desync=fake:blob=fake_default_udp:ip_autottl=0,3-20:payload=all:out_range=-d10:strategy=send-r2-ttl0_3-20-all+fake-fake_default_udp-ttl0_be43:stier=k
+--lua-desync=send:repeats=2:ip6_autottl=0,3-20:payload=all:strategy=send-r2-all+fake-fake_default_udp-all_eaa5:stier=k --lua-desync=fake:blob=fake_default_udp:ip6_autottl=0,3-20:payload=all:out_range=-d10:strategy=send-r2-all+fake-fake_default_udp-all_eaa5:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:payload=all:out_range=-n5:strategy=fake-quic_google-r10-all_c5c0:stier=k
+--lua-desync=fake:blob=quic_google:payload=all:out_range=-n4:strategy=fake-quic_google-all_1e58:stier=k
+--lua-desync=fake:blob=quic_google:payload=all:out_range=-n2:strategy=fake-quic_google-all_89f2:stier=k
+--lua-desync=fake:blob=quic1:payload=all:out_range=-d2:strategy=fake-quic1-all_b07d:stier=k
+--lua-desync=fake:blob=quic_test:payload=all:out_range=-d2:strategy=fake-quic_test-all_b5bd:stier=k
+--lua-desync=fake:blob=quic_google:repeats=9:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:out_range=-n2:strategy=fake-quic_google-r9-ttl2_3-20-all_b6ef:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:out_range=-n2:strategy=fake-quic_google-r12-ttl2_3-20-all_da47:stier=k
+--lua-desync=fake:blob=quic_google:repeats=12:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:out_range=-n3:strategy=fake-quic_google-r12-ttl2_3-20-all_2061:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:out_range=-n2:strategy=fake-quic_google-r10-ttl2_3-20-all_0b16:stier=k
+--lua-desync=fake:blob=quic_google:repeats=14:ip_autottl=2,3-20:ip6_autottl=2,3-20:payload=all:out_range=-n3:strategy=fake-quic_google-r14-ttl2_3-20-all_801c:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_ttl=7:ip6_ttl=7:payload=all:out_range=-n4:strategy=fake-quic6-r2-ttl7-all_9515:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:out_range=-n15:strategy=fake-quic_google-r6-all_793c:stier=k
+--lua-desync=fake:blob=quic1:repeats=4:payload=all:out_range=-d10:strategy=fake-quic1-r4-all_d881:stier=k
+--lua-desync=fake:blob=quic_test:repeats=2:payload=all:out_range=-n2:strategy=fake-quic_test-r2-all_facb:stier=k
+--lua-desync=fake:blob=fake_default_quic:repeats=11:payload=all:out_range=-d10:strategy=fake-fake_default_quic-r11-all_9591:stier=k
+--lua-desync=fake:blob=quic_google:repeats=15:ip_ttl=0:ip6_ttl=0:payload=all:out_range=-d4:strategy=fake-quic_google-r15-ttl0-all_c824:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:out_range=-d10:strategy=fake-quic_google-r6-all_5050:stier=k
+--lua-desync=fake:blob=quic5:repeats=3:payload=all:out_range=-n3:strategy=fake-quic5-r3-all+send+drop_a7e0:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake-quic5-r3-all+send+drop_a7e0:stier=k --lua-desync=drop:strategy=fake-quic5-r3-all+send+drop_a7e0:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:payload=all:out_range=-n3:strategy=fake-quic3-r2-all+send+drop_b1b4:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake-quic3-r2-all+send+drop_b1b4:stier=k --lua-desync=drop:strategy=fake-quic3-r2-all+send+drop_b1b4:stier=k
+--lua-desync=fake:blob=quic7:repeats=3:payload=all:out_range=-n3:strategy=fake-quic7-r3-all+send+drop_7b8b:stier=k --lua-desync=send:ipfrag:ipfrag_pos_udp=8:strategy=fake-quic7-r3-all+send+drop_7b8b:stier=k --lua-desync=drop:strategy=fake-quic7-r3-all+send+drop_7b8b:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:payload=all:out_range=-n3:strategy=fake-quic3-r2-all+udplen_24e5:stier=k --lua-desync=udplen:increment=2:strategy=fake-quic3-r2-all+udplen_24e5:stier=k
+--lua-desync=fake:blob=quic3:repeats=2:payload=all:out_range=-n3:strategy=fake-quic3-r2-all+udplen_aae1:stier=k --lua-desync=udplen:increment=4:strategy=fake-quic3-r2-all+udplen_aae1:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:payload=all:out_range=-n3:strategy=fake-quic4-r2-all+udplen_2710:stier=k --lua-desync=udplen:increment=4:strategy=fake-quic4-r2-all+udplen_2710:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:payload=all:out_range=-n3:strategy=fake-quic6-r2-all+udplen_13af:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake-quic6-r2-all+udplen_13af:stier=k
+--lua-desync=fake:blob=quic6:repeats=2:ip_autottl=-1,3-20:ip6_autottl=-1,3-20:payload=all:out_range=-n3:strategy=fake-quic6-r2-ttl-1_3-20-all+udplen_4bb4:stier=k --lua-desync=udplen:increment=8:pattern=0x0F0F0E0F:strategy=fake-quic6-r2-ttl-1_3-20-all+udplen_4bb4:stier=k
+--lua-desync=fake:blob=quic7:repeats=2:payload=all:out_range=-n3:strategy=fake-quic7-r2-all+udplen_d359:stier=k --lua-desync=udplen:increment=8:pattern=0x0E0F0E0F:strategy=fake-quic7-r2-all+udplen_d359:stier=k
+--lua-desync=fake:blob=quic4:repeats=2:payload=all:out_range=-n4:strategy=fake-quic4-r2-all+udplen_8284:stier=k --lua-desync=udplen:increment=8:pattern=0xFEA82025:strategy=fake-quic4-r2-all+udplen_8284:stier=k
+--lua-desync=fake:blob=quic5:repeats=2:payload=all:out_range=-n3:strategy=fake-quic5-r2-all+udplen_ff97:stier=k --lua-desync=udplen:increment=25:strategy=fake-quic5-r2-all+udplen_ff97:stier=k
+--lua-desync=fake:blob=quic_google:repeats=10:payload=all:out_range=-d10:strategy=fake-quic_google-r10-all+udplen_a71b:stier=k --lua-desync=udplen:increment=25:strategy=fake-quic_google-r10-all+udplen_a71b:stier=k
+--lua-desync=fake:blob=quic_google:repeats=11:payload=all:out_range=-d10:strategy=fake-quic_google-r11-all_bd8e:stier=k
+--lua-desync=fake:blob=fake_quic:repeats=2:payload=all:out_range=-d10:strategy=fake-fake_quic-r2-all_77e9:stier=k
+--lua-desync=fake:blob=quic1:repeats=6:payload=all:out_range=-d10:strategy=fake-quic1-r6-all_d099:stier=k
+--lua-desync=fake:blob=quic_vk:repeats=6:payload=all:out_range=-d10:strategy=fake-quic_vk-r6-all_2f95:stier=k
+--lua-desync=fake:blob=quic_google:repeats=8:payload=all:out_range=-d10:strategy=fake-quic_google-r8-all_bcb2:stier=k
+--lua-desync=fake:blob=quic_google:repeats=6:payload=all:out_range=-d10:strategy=fake-quic_google-r6-all+udplen_060e:stier=k --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake-quic_google-r6-all+udplen_060e:stier=k
+--lua-desync=fake:blob=quic2:repeats=7:payload=all:out_range=-n2:strategy=fake-quic2-r7-all+udplen_9b4b:stier=k --lua-desync=udplen:increment=5:pattern=0xDEADBEEF:strategy=fake-quic2-r7-all+udplen_9b4b:stier=k
+--lua-desync=fake:blob=quic_test:repeats=7:payload=all:out_range=-n2:strategy=fake-quic_test-r7-all+udplen_e965:stier=k --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake-quic_test-r7-all+udplen_e965:stier=k
+--lua-desync=fake:blob=quic_google:repeats=7:payload=all:out_range=-d10:strategy=fake-quic_google-r7-all+udplen_b14c:stier=k --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake-quic_google-r7-all+udplen_b14c:stier=k
+--lua-desync=fake:blob=quic2:repeats=8:payload=all:out_range=-n2:strategy=fake-quic2-r8-all+udplen_bdaf:stier=k --lua-desync=udplen:increment=10:pattern=0xDEADBEEF:strategy=fake-quic2-r8-all+udplen_bdaf:stier=k
+--lua-desync=fake:blob=quic_google:repeats=11:payload=all:out_range=-d10:strategy=fake-quic_google-r11-all+udplen_aa94:stier=k --lua-desync=udplen:increment=15:strategy=fake-quic_google-r11-all+udplen_aa94:stier=k
+--new
+--filter-tcp=444-65535
+--hostlist-exclude=user/lua/whitelist.txt
+--in-range=-d1000
+--out-range=-d10
+--lua-desync=orchestra:key=tcp_other:events='C\:/Zapret/Dev/user/orchestra/events.jsonl':db='C\:/Zapret/Dev/user/orchestra/orchestra.sqlite':nld=2:lock_successes=3:unlock_fails=3:quiet_apps=zapret.exe:torrent_apps=qbittorrent.exe+utorrent.exe+bittorrent.exe+btweb.exe+bitcomet.exe+biglybt.exe+azureus.exe+transmission-qt.exe+transmission-daemon.exe+deluge.exe+deluged.exe+deluge-gtk.exe+tixati.exe+ktorrent.exe+picotorrent.exe+webtorrent.exe+mediaget.exe+zona.exe+aria2c.exe+torrserver.exe+torrserver-windows-amd64.exe+torrserver-windows-386.exe+ace_engine.exe+stremio-runtime.exe+qbittorrent+qbittorrent-nox+transmission-gtk+transmission-qt+transmission-daemon+deluge+deluged+ktorrent+tixati+aria2c+torrserver-linux-amd64:home_ipset='C\:/Zapret/Dev/lists/ipset-ru-white.txt':closed_ips='C\:/Zapret/Dev/user/orchestra/closed-ips.txt':hints='C\:/Zapret/Dev/user/orchestra/hints.tsv':skip_pass='C\:/Zapret/Dev/user/orchestra/skip-pass.txt'
+--lua-desync=pass:strategy=pass_9d4e:stier=k
+--lua-desync=multisplit:pos=1:strategy=multisplit-1_9c17:stier=k
+--lua-desync=multidisorder:pos=1:strategy=multidisorder-1_2efc:stier=k
+--lua-desync=multisplit:pos=2:seqovl=1:strategy=multisplit-2-1_5673:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:tcp_ack=-66000:tcp_ts_up:strategy=fake-fake_default_tls-r6_e1ec:stier=k
+--lua-desync=fake:blob=fake_default_tls:repeats=6:ip_autottl=-1,3-20:strategy=fake-fake_default_tls-r6-ttl-1_3-20_a796:stier=k
+--lua-desync=send:repeats=2:strategy=send-r2+syndata_7917:stier=k --lua-desync=syndata:strategy=send-r2+syndata_7917:stier=k

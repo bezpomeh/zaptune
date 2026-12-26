@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.4.2</div>
+      <div class="version" id="version-label">v1.4.3</div>
     </div>
   </aside>
 
@@ -232,7 +232,7 @@
 
       <div class="card pad">
         <div class="card-head">
-          <div><h3>Все стратегии-кандидаты — применить вручную</h3><p class="card-sub">любой пресет можно выбрать и применить сразу, без ожидания автоподбора (если активна «Оркестратор», к базовой стратегии добавятся и per-host правила)</p></div>
+          <div><h3>Все стратегии-кандидаты — применить вручную</h3><p class="card-sub">любой пресет можно выбрать и применить сразу, без ожидания автоподбора; в режиме «Оркестратор Zapret (официальный)» вместо пресета запускается исправленный orchestra runtime</p></div>
           <span class="tag" id="tune-all-count">0</span>
         </div>
         <div class="cand-list" id="tune-all-cands"></div>
@@ -290,13 +290,13 @@
 
       <div class="card pad" id="orch-card">
         <div class="card-head">
-          <div><h3>Оркестратор ZapTune</h3><p class="card-sub">собственный движок: пул запасных стратегий, быстрая перепроверка после первого сбоя и автопереключение при подтверждённой деградации</p></div>
+          <div><h3>Оркестратор Zapret (официальный)</h3><p class="card-sub">официальный orchestra runtime из Zapret: для каждого соединения (TLS, HTTP, QUIC, WireGuard, MTPROTO, DNS, TCP…) стратегия подбирается на ходу. Исправления ZapTune: Roblox — проверенные правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass</p></div>
           <span class="tag" id="orch-tag">выключен</span>
         </div>
         <div class="mon-status"><div class="status-line" id="orch-status">—</div></div>
         <div class="orch-pool" id="orch-pool"></div>
 
-        <div class="orch-host-box">
+        <div class="orch-host-box" id="orch-host-box">
           <div class="card-head" style="margin-top:16px">
             <div><h3>Правила для конкретных хостов (per-host)</h3><p class="card-sub">подбор идёт только под указанный домен/IP: в конфиг winws2 добавляется отдельный профиль для него, остальной трафик остаётся на базовой стратегии</p></div>
           </div>
@@ -679,7 +679,7 @@
               <label for="set-engine">Движок</label>
               <select id="set-engine">
                 <option value="winws2">winws2 — один активный пресет zapret (классический режим)</option>
-                <option value="orchestrator">Оркестратор ZapTune — per-host правила + пул стратегий и переключение при сбоях</option>
+                <option value="orchestrator">Оркестратор Zapret (официальный) — per-connection стратегии, исправления Roblox/Discord</option>
               </select>
             </div>
             <div class="field span-2">

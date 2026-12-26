@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import os
 import re
@@ -477,6 +478,112 @@ def _ensure_wf_port(glob: list, proto: str, port: int):
             return
     i = idxs[-1]
     glob[i] = glob[i] + f",{port}"
+
+
+def _subtract_port_from_spec(spec: str, port: int) -> str:
+    out = []
+    for part in str(spec).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        neg = part.startswith("~")
+        core = part[1:] if neg else part
+        if core == "*":
+            out.append(part)
+            continue
+        try:
+            if "-" in core:
+                lo_s, hi_s = core.split("-", 1)
+                lo, hi = int(lo_s), int(hi_s)
+                if lo <= port <= hi:
+                    if lo <= port - 1:
+                        out.append(f"{lo}-{port - 1}")
+                    if port + 1 <= hi:
+                        out.append(f"{port + 1}-{hi}")
+                else:
+                    out.append(part)
+            else:
+                if int(core) != port:
+                    out.append(part)
+        except Exception:
+            out.append(part)
+    return ",".join(out)
+
+
+def _exclude_ports_from_raw_parts(args: list, ports: list, cwd=None, out_dir=None) -> list:
+    """Переписать файлы --wf-raw-part/--wf-raw, где есть UDP-условия, добавив «and not (порты VPN)».
+
+    winws2 объединяет --wf-raw-part с --wf-udp-out/--wf-udp-in через ИЛИ, поэтому одного
+    исключения портов из --wf-udp-* недостаточно: raw-части (discord 50000-65535,
+    games_udp 20000-65535, stun, quic) снова захватывали бы пакеты VPN-туннеля.
+    """
+    if not ports or out_dir is None:
+        return args
+    out_dir = Path(out_dir)
+    base = Path(cwd) if cwd else Path(".")
+    not_expr = " or ".join(f"udp.DstPort == {p} or udp.SrcPort == {p}" for p in ports)
+    cache = {}
+    res = []
+    for raw in args:
+        a = unquote(raw)
+        m = re.match(r"^(--wf-raw-part|--wf-raw)=@(.+)$", a)
+        if not m:
+            res.append(raw)
+            continue
+        fname = m.group(2).strip().strip("'\"")
+        p = Path(fname)
+        if not p.is_absolute():
+            p = base / p
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            res.append(raw)
+            continue
+        if "udp." not in text.lower():
+            res.append(raw)
+            continue
+        key = str(p.resolve())
+        if key not in cache:
+            try:
+                out_dir.mkdir(parents=True, exist_ok=True)
+                wrapped = "(\n" + text.strip() + "\n) and not (" + not_expr + ")\n"
+                h = hashlib.sha1((key + "|" + ",".join(map(str, ports)) + "|" + wrapped).encode("utf-8", "replace")).hexdigest()[:10]
+                dst = out_dir / f"rawpart_{p.stem}_{h}.txt"
+                dst.write_text(wrapped, encoding="utf-8", newline="\n")
+                cache[key] = dst.resolve().as_posix()
+            except Exception:
+                cache[key] = "?"
+        if cache[key] == "?":
+            res.append(raw)
+        else:
+            res.append(f"{m.group(1)}=@{cache[key]}")
+    return res
+
+
+def exclude_udp_ports(args: list, ports, cwd=None, out_dir=None) -> list:
+    """Убрать UDP-порты (endpoint'ы WARP/Amnezia) из глобальных фильтров WinDivert.
+
+    Чистим --wf-udp-out/--wf-udp-in и (если известны cwd/out_dir) файлы --wf-raw-part:
+    WinDivert тогда вообще не перехватывает пакеты VPN-туннеля, и перезапуски winws2
+    (автоподбор, смена стратегий) не рвут WARP/Amnezia.
+    """
+    ports = sorted({int(p) for p in (ports or []) if str(p).strip().isdigit() and 0 < int(p) < 65536})
+    out = []
+    for raw in args:
+        a = unquote(raw)
+        if ports:
+            for key in ("--wf-udp-out=", "--wf-udp-in="):
+                if a.startswith(key):
+                    spec = a[len(key):]
+                    if not spec.startswith("~"):
+                        for p in ports:
+                            spec = _subtract_port_from_spec(spec, p)
+                        a = key + spec
+                    break
+        out.append(a)
+    if ports:
+        out = _exclude_ports_from_raw_parts(out, ports, cwd=cwd, out_dir=out_dir)
+    return out
 
 
 def compose_config(base_args: list, overrides: list) -> list:

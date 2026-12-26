@@ -1,0 +1,17 @@
+# Orchestra whitelist - exclude these domains from DPI bypass
+# System domains (built-in) + User domains (from settings.sqlite3)
+
+127.0.0.1
+kws2-1.web.telegram.org
+kws2.web.telegram.org
+kws4-1.web.telegram.org
+kws4.web.telegram.org
+localhost
+venus-1.web.telegram.org
+venus.web.telegram.org
+vesta-1.web.telegram.org
+vesta.web.telegram.org
+zws2-1.web.telegram.org
+zws2.web.telegram.org
+zws4-1.web.telegram.org
+zws4.web.telegram.org

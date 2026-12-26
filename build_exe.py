@@ -52,6 +52,7 @@ def main() -> int:
         "--hidden-import", "updater",
         "--hidden-import", "warp",
         "--hidden-import", "orch",
+        "--hidden-import", "orchestra",
         "--hidden-import", "desktop",
         "--hidden-import", "webview.platforms.edgechromium",
         "--hidden-import", "webview.platforms.winforms",

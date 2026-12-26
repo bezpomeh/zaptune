@@ -560,7 +560,7 @@ class WarpManager:
             self.log_cb("err", "WARP: не удалось подключиться: " + err)
             return False, "Не удалось подключить WARP: " + err
         with self.lock:
-            self._warp_status["checked_at"] = 0
+            self._warp_status.update({"status": "Connected", "checked_at": time.time(), "error": ""})
         self.log_cb("ok", "WARP: команда подключения отправлена (весь трафик)")
         return True, ""
 
@@ -575,7 +575,7 @@ class WarpManager:
             return False, "Cloudflare WARP не установлен"
         rc, out = _run([str(cli), "disconnect"], timeout=15)
         with self.lock:
-            self._warp_status["checked_at"] = 0
+            self._warp_status.update({"status": "Disconnected", "checked_at": time.time(), "error": ""})
         if rc != 0:
             return False, "Не удалось отключить WARP: " + (out or f"код {rc}")[:200]
         self.log_cb("info", "WARP: отключён")
@@ -827,6 +827,49 @@ class WarpManager:
                 "final": final,
             },
         }
+
+    def vpn_udp_ports(self) -> list:
+        """UDP-порты endpoint'ов активного VPN (split WARP/Amnezia или официальный WARP).
+
+        winws2 не должен перехватывать (и десинкать) пакеты самого туннеля: иначе WARP /
+        AmneziaWG перестаёт работать во время автоподбора и смены стратегий.
+        """
+        ports = set()
+        with self.lock:
+            provider = self.cfg.get("provider") or "warp"
+            split_on = self.split_running()
+        if split_on:
+            if provider == "amnezia":
+                prof = self.amnezia_active()
+                if prof:
+                    try:
+                        info = parse_wg_conf(prof.get("conf") or "")
+                        for p in info.get("peers") or []:
+                            try:
+                                ports.add(int(p.get("port") or 0))
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
+            else:
+                creds = {}
+                try:
+                    if self.creds_path.is_file():
+                        creds = json.loads(self.creds_path.read_text(encoding="utf-8"))
+                except Exception:
+                    creds = {}
+                try:
+                    ports.add(int(creds.get("endpoint_port") or FALLBACK_ENDPOINT_PORT))
+                except Exception:
+                    ports.add(FALLBACK_ENDPOINT_PORT)
+        try:
+            st = str((self.official_status() or {}).get("status") or "").lower()
+            if st in ("connected", "connecting"):
+                # официальный клиент Cloudflare WARP ходит по WireGuard на эти UDP-порты
+                ports.update((2408, 500, 1701, 4500))
+        except Exception:
+            pass
+        return sorted(p for p in ports if 0 < p < 65536)
 
     def split_running(self) -> bool:
         if self.simulate:

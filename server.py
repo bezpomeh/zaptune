@@ -308,18 +308,26 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/warp/connect":
                 ok, err = eng.warp.connect_official()
+                if ok:
+                    eng.on_vpn_changed("vpn")
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/warp/disconnect":
                 ok, err = eng.warp.disconnect_official()
+                if ok:
+                    eng.on_vpn_changed("vpn")
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/warp/split/start":
                 ok, err = eng.warp.start_split()
+                if ok:
+                    eng.on_vpn_changed("vpn")
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/warp/split/stop":
                 ok, err = eng.warp.stop_split()
+                if ok:
+                    eng.on_vpn_changed("vpn")
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/warp/install":
@@ -332,10 +340,14 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/warp/amnezia/select":
                 ok, err = eng.warp.amnezia_select(str(body.get("id") or ""))
+                if ok:
+                    eng.on_vpn_changed("vpn")
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/warp/amnezia/remove":
                 ok, err = eng.warp.amnezia_remove(str(body.get("id") or ""))
+                if ok:
+                    eng.on_vpn_changed("vpn")
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/warp/check":

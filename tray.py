@@ -43,7 +43,10 @@ class TrayManager:
             active = eng.state["status"].get("active_id")
             if active:
                 cand = eng._cand(active)
-                name = cand["name"] if cand else active
+                if active == "orchestra":
+                    name = "Оркестратор Zapret (официальный)"
+                else:
+                    name = cand["name"] if cand else active
                 if len(name) > 34:
                     name = name[:33] + "…"
                 return f"Стратегия: {name}"

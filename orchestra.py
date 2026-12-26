@@ -1,0 +1,170 @@
+# -*- coding: utf-8 -*-
+"""ZapTune: официальный оркестратор Zapret (orchestra runtime) с исправлениями.
+
+Берём официальный runtime-конфиг оркестратора (runtime/orchestra/orchestra.runtime.txt —
+10 протокольных профилей: tls, http, quic, discord, wireguard, mtproto, dns, stun, unknown,
+tcp_other; внутри профилей — десятки стратегий с тегами strategy=/stier= и встроенная
+в winws2.exe функция orchestra), переписываем пути на папку ZapTune и вносим исправления:
+
+  * Roblox — отдельные проверенные профили ПЕРЕД профилями оркестратора: TCP
+    (hostfakesplit с tcp_md5, lists/roblox.txt) и UDP (fake stun_pat, lists/ipset-roblox.txt),
+    ровно как в рабочем пресете «by tryapochka v3 (optimized)». В официальном оркестраторе
+    Roblox грузился медленно (TLS-обучение на каждый хост + подсказка unknown с send+drop
+    для подсети Roblox 128.116.13.0/24);
+  * голос Discord / STUN (STUN binding и discord_ip_discovery) — вместо перебора стратегий
+    фиксированное правило из того же рабочего пресета: fake blobs stun_pat, repeats=4,
+    первые 8 пакетов. Официальный оркестратор «назначал рабочими» стратегии для discord,
+    из-за которых в звонке пинг сначала нормальный, потом 2000 мс и звук пропадает;
+  * прочий неизвестный UDP (unknown) — pass: не десинкаем игровой/голосовой UDP вслепую;
+  * UDP-порты endpoint'а активного WARP/Amnezia-туннеля исключаются из фильтров WinDivert
+    (--wf-udp-out/--wf-udp-in и --wf-raw-part), чтобы перехват winws2 не рвал VPN.
+
+Файл-шаблон и данные (whitelist, hints.tsv, skip-pass.txt ...) лежат в runtime/orchestra.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+from pathlib import Path
+
+ORCHESTRA_DIR = "orchestra"
+# профили официального оркестратора, которые заменяются фиксированными правилами ZapTune
+DROP_KEYS = ("discord", "stun")
+# профили, в которых перебор стратегий отключается (действие pass)
+PASS_KEYS = ("unknown",)
+DATA_FILES = ("whitelist.txt", "hints.tsv", "hints.json", "skip-pass.txt", "site_apps.json",
+              "closed-ips.txt", "redirects.json")
+
+# Roblox: проверенные правила из пресета «by tryapochka v3 (optimized)» (TCP-ассеты/сайты + UDP-серверы игр).
+# Ставятся ПЕРЕД профилями оркестратора: в winws2 применяется первый подходящий профиль.
+ROBLOX_PROFILES = """--new
+--name=ZapTune_Roblox_TCP
+--filter-tcp=80,443-65535
+--hostlist=lists/roblox.txt
+--out-range=-d8
+--payload=tls_client_hello
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-1000:tcp_md5:repeats=4
+--new
+--name=ZapTune_Roblox_UDP
+--filter-udp=443-65535
+--ipset=lists/ipset-roblox.txt
+--out-range=-n8
+--payload=all
+--lua-desync=fake:blob=stun_pat:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all"""
+
+# Голос Discord и STUN: рабочее правило из «by tryapochka v3 (optimized)» —
+# только STUN / discord_ip_discovery, fake stun_pat x4, первые 8 пакетов; без перебора стратегий.
+VOICE_PROFILE = """--new
+--name=ZapTune_Voice_STUN_Discord
+--filter-l7=stun,discord
+--out-range=-n8
+--payload=stun,discord_ip_discovery
+--lua-desync=fake:blob=stun_pat:repeats=4"""
+
+_PROFILE_START = ("--filter-", "--hostlist", "--ipset", "--in-range=", "--out-range=", "--lua-desync=")
+
+
+def template_dir(app_dir: Path, resource_dir: Path) -> Path | None:
+    for d in (app_dir / "runtime" / ORCHESTRA_DIR, resource_dir / "runtime" / ORCHESTRA_DIR):
+        if (d / "orchestra.runtime.txt").is_file():
+            return d
+    return None
+
+
+def _esc(path: Path) -> str:
+    """Путь для параметра winws2: прямые слэши, двоеточие диска экранировано (C\\\\:/...)."""
+    return Path(path).resolve().as_posix().replace(":", "\\:")
+
+
+def _extract_key(block: list) -> str:
+    for line in block:
+        m = re.search(r"--lua-desync=orchestra:[^\n]*?key=([a-z_]+)", line)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def _cmd_line(arg: str) -> str:
+    """Строка @-конфига winws2 (файл читается через wordexp: аргументы с пробелами — в кавычки)."""
+    if not arg or not any(ch.isspace() for ch in arg):
+        return arg
+    if arg[0] == '"' and arg[-1] == '"':
+        return arg
+    inner = arg.replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+    return '"' + inner + '"'
+
+
+def ensure_data_files(tpl_dir: Path, work_dir: Path):
+    work_dir.mkdir(parents=True, exist_ok=True)
+    for name in DATA_FILES:
+        src = tpl_dir / name
+        dst = work_dir / name
+        if not dst.is_file():
+            if src.is_file():
+                shutil.copy2(src, dst)
+            elif name == "whitelist.txt":
+                dst.write_text("# Orchestra whitelist\n127.0.0.1\nlocalhost\n", encoding="utf-8")
+
+
+def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=None) -> tuple:
+    """Сгенерировать orchestra.runtime.txt для ZapTune. → (Path | None, error)."""
+    tpl = Path(tpl_dir) / "orchestra.runtime.txt"
+    if not tpl.is_file():
+        return None, "не найден шаблон orchestra.runtime.txt"
+    work_dir = Path(work_dir)
+    ensure_data_files(Path(tpl_dir), work_dir)
+    whitelist = (work_dir / "whitelist.txt").resolve().as_posix()
+    text = tpl.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+
+    # 1) пути официального C:\Zapret\Dev → наши
+    zap_posix = Path(zapret_dir).resolve().as_posix()
+    text = text.replace("C\\:/Zapret/Dev/user/orchestra", _esc(work_dir))
+    text = text.replace("C\\:/Zapret/Dev/lists/", zap_posix + "/lists/")
+    text = text.replace("C\\:/Zapret/Dev", _esc(Path(zapret_dir)))
+    text = text.replace("C:/Zapret/Dev", zap_posix)
+    text = text.replace("user/lua/whitelist.txt", whitelist)
+
+    # 2) делим на общий блок (глобальные опции) и профили
+    blocks, cur = [], []
+    for line in text.split("\n"):
+        if line.strip() == "--new":
+            blocks.append(cur)
+            cur = []
+        else:
+            cur.append(line)
+    blocks.append(cur)
+    first = blocks[0]
+    idx = next((i for i, l in enumerate(first)
+                if l.strip().startswith(_PROFILE_START)), len(first))
+    head = first[:idx]
+    profiles = ([first[idx:]] if idx < len(first) else []) + [b for b in blocks[1:]]
+
+    out = list(head)
+    # 3) фиксированные исправленные профили — первыми (первый подходящий профиль побеждает)
+    out.extend(ROBLOX_PROFILES.split("\n"))
+    out.extend(VOICE_PROFILE.split("\n"))
+    for b in profiles:
+        key = _extract_key(b)
+        if key in DROP_KEYS:
+            continue  # заменён фиксированным VOICE_PROFILE
+        if key in PASS_KEYS:
+            kept = [l for l in b if l.strip() and not l.strip().startswith("--lua-desync=")]
+            kept.append("--lua-desync=pass")
+            out.append("--new")
+            out.extend(kept)
+        else:
+            out.append("--new")
+            out.extend([l for l in b if l is not None])
+
+    args = [l for l in out if l is not None and (l == "" or l.strip() != "")]
+    args = [l for l in args if l.strip()]
+    # 4) убираем UDP-порты VPN-endpoint'а из фильтров WinDivert (включая --wf-raw-part)
+    if exclude_udp_ports:
+        try:
+            import orch as _orch
+            args = _orch.exclude_udp_ports(args, exclude_udp_ports, cwd=zapret_dir, out_dir=work_dir)
+        except Exception:
+            pass
+    cfg = work_dir / "orchestra.runtime.txt"
+    cfg.write_text("\n".join(_cmd_line(a) for a in args) + "\n", encoding="utf-8", newline="\n")
+    return cfg, ""
