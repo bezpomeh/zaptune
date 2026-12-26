@@ -73,53 +73,104 @@ def installer_url(repo: str | None = None, tag: str | None = None) -> str:
 
 
 def download_installer(repo: str | None = None, dest=None, progress_cb=None, tag: str | None = None,
-                       timeout: float = 180.0) -> tuple:
+                       timeout: float = 45.0, attempts: int = 8, retry_pause: float = 1.5) -> tuple:
     """Скачивает установщик ZapTuneSetup.exe из релиза GitHub для самообновления.
 
-    progress_cb(done_bytes, total_bytes) вызывается по мере загрузки.
+    Сеть до GitHub/CDN бывает нестабильной: при обрыве докачиваем файл с места остановки
+    (HTTP Range: bytes=<скачано>-) — до `attempts` попыток; если сервер не поддерживает Range,
+    начинаем заново. progress_cb(done_bytes, total_bytes) вызывается по мере загрузки.
     Возвращает (ok, error).
     """
     import pathlib
+    import time as _time
     if dest is None:
         return False, "не указан путь для сохранения"
     dest = pathlib.Path(dest)
     url = installer_url(repo, tag)
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "ZapTune-Updater",
-                                                   "Accept": "application/octet-stream"})
-        with urllib.request.urlopen(req, timeout=timeout) as r, open(dest, "wb") as f:
-            try:
-                total = int(r.headers.get("Content-Length") or 0)
-            except Exception:
-                total = 0
+    except Exception:
+        pass
+    total = 0
+    last_err = ""
+    for attempt in range(1, max(1, int(attempts)) + 1):
+        try:
+            done = dest.stat().st_size if dest.exists() else 0
+        except Exception:
             done = 0
-            if progress_cb:
-                try:
-                    progress_cb(0, total)
-                except Exception:
-                    pass
-            while True:
-                chunk = r.read(262144)
-                if not chunk:
-                    break
-                f.write(chunk)
-                done += len(chunk)
-                if progress_cb:
+        if total and done >= total:
+            break
+        headers = {"User-Agent": "ZapTune-Updater", "Accept": "application/octet-stream"}
+        if done > 0:
+            headers["Range"] = f"bytes={done}-"
+        fatal = False
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                status = int(getattr(r, "status", 200) or 200)
+                if done > 0 and status == 206:
                     try:
-                        progress_cb(done, total)
+                        cr = str(r.headers.get("Content-Range") or "")
+                        tot = int(cr.rsplit("/", 1)[1]) if "/" in cr else 0
+                        if tot:
+                            total = tot
                     except Exception:
                         pass
-    except urllib.error.HTTPError as e:
-        return False, f"Не удалось скачать обновление: GitHub ответил HTTP {e.code}"
-    except Exception as e:  # noqa: BLE001
-        return False, f"Не удалось скачать обновление: {type(e).__name__}: {str(e)[:140]}"
+                    mode = "ab"
+                else:
+                    # первая попытка или сервер не принял Range — качаем с начала
+                    done = 0
+                    try:
+                        total = int(r.headers.get("Content-Length") or 0)
+                    except Exception:
+                        total = 0
+                    mode = "wb"
+                with open(dest, mode) as f:
+                    if progress_cb:
+                        try:
+                            progress_cb(done, total)
+                        except Exception:
+                            pass
+                    while True:
+                        chunk = r.read(262144)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        done += len(chunk)
+                        if progress_cb:
+                            try:
+                                progress_cb(done, total)
+                            except Exception:
+                                pass
+        except urllib.error.HTTPError as e:
+            if e.code == 416:
+                # Range за пределами файла: возможно, он уже скачан целиком
+                last_err = "HTTP 416"
+            else:
+                last_err = f"GitHub ответил HTTP {e.code}"
+                if e.code in (400, 401, 403, 404):
+                    fatal = True
+        except Exception as e:  # noqa: BLE001
+            last_err = f"{type(e).__name__}: {str(e)[:140]}"
+        if fatal:
+            return False, f"Не удалось скачать обновление: {last_err}"
+        try:
+            size = dest.stat().st_size
+        except Exception:
+            size = 0
+        if total and size >= total:
+            total = total or size
+            break
+        if total and size != total:
+            last_err = f"скачано {size} из {total} байт"
+        if attempt < attempts:
+            _time.sleep(min(10.0, retry_pause * attempt))
     try:
         size = dest.stat().st_size
     except Exception:
         size = 0
     if total and size != total:
-        return False, f"Загрузка прервана: скачано {size} из {total} байт"
+        return False, f"Загрузка прервана: скачано {size} из {total} байт" + (f" ({last_err})" if last_err else "")
     if size < 20 * 1024 * 1024:
         return False, "Скачанный файл слишком маленький — похоже, релиз ещё не содержит установщик"
     try:

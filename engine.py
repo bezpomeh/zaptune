@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.5"
+APP_VERSION = "1.4.6"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -2456,6 +2456,16 @@ class Engine:
                 self.add_log("ok", msg)
                 return
             dest = Path(_tf.gettempdir()) / f"ZapTuneSetup_update_{tag.lstrip('v')}.exe"
+            # чистим установщики прошлых обновлений (каждый ~85 МБ)
+            try:
+                for old in Path(_tf.gettempdir()).glob("ZapTuneSetup_update_*.exe"):
+                    if old.name != dest.name:
+                        try:
+                            old.unlink()
+                        except Exception:
+                            pass
+            except Exception:
+                pass
             try:
                 if dest.exists():
                     dest.unlink()
