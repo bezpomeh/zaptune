@@ -222,7 +222,7 @@
       desc = `Идёт подбор: проверяется «${tun.current_name || "…"}» (${tun.current_index + 1} из ${tun.total || "?"}). Стратегия будет применена автоматически.`;
     } else if (st.active_id === "orchestra" && s.settings.engine_mode === "orchestrator") {
       desc = s.settings.monitor_enabled
-        ? `Официальный оркестратор Zapret активен. Фоновый контроль каждые ${s.settings.monitor_interval} с: при сбое — перепроверка через 60 с, при подтверждённой деградации оркестратор перезапускается (не чаще раза в 5 минут).`
+        ? `Официальный оркестратор Zapret активен. Фоновый контроль каждые ${s.settings.monitor_interval} с: при сбое — быстрая перепроверка (через 5 с), при подтверждённой деградации оркестратор перезапускается (не чаще раза в 5 минут).`
         : "Официальный оркестратор Zapret активен. Фоновый контроль выключен — включите его на вкладке «Мониторинг».";
     } else if (st.active_id) {
       desc = s.settings.monitor_enabled
@@ -326,6 +326,9 @@
     } else if (p.type === "ws") {
       metric = ok && p.ttfb_ms != null ? `${p.ttfb_ms} мс` : (p.error || "ошибка");
       sub = ok ? "WebSocket 101 · Hello (op 10)" : (p.status ? `HTTP ${p.status}` : "");
+    } else if (p.type === "ytvideo") {
+      metric = ok && p.ttfb_ms != null ? `${p.ttfb_ms} мс` : (p.error || "ошибка");
+      sub = ok ? `до первого байта видео · ${p.video_host || p.host} · ${Math.round((p.video_bytes || 0) / 1024)} КБ` : `player API ${p.api_ms != null ? Math.round(p.api_ms) + " мс" : "—"}${p.video_host ? " · " + p.video_host : ""}`;
     } else {
       metric = ok && p.ttfb_ms != null ? `${p.ttfb_ms} мс` : (p.error || "ошибка");
       if (ok) sub = `conn ${p.conn_ms ?? "—"} · tls ${p.tls_ms ?? "—"} · ${p.speed_kbps ?? "—"} КБ/с`;
@@ -356,7 +359,12 @@
     $("btn-tune-start").title = s.status.can_control ? "" : "Нужны права администратора";
 
     let stateLabel, current;
-    if (running) {
+    const nowS = s.now || Date.now() / 1000;
+    const pauseLeft = tun.pause_until ? Math.max(0, tun.pause_until - nowS) : 0;
+    if (running && pauseLeft > 0) {
+      stateLabel = "ИДЁТ ПОДБОР · ПАУЗА";
+      current = `Сейчас работает «${candName(s, s.status.active_id)}» · следующая проверка (${Math.min(tun.current_index + 2, total)} из ${total}) через ${Math.ceil(pauseLeft)} с`;
+    } else if (running) {
       stateLabel = "ИДЁТ ПОДБОР";
       current = `Проверяется: «${tun.current_name || "…"}» (${tun.current_index + 1} из ${total})` +
         (s.status.active_id ? ` · сейчас применена: «${candName(s, s.status.active_id)}»` : "");
@@ -542,7 +550,7 @@
     const cd = $("mon-cooldown");
     if (mon.cooldown_until && mon.cooldown_until > now) cd.textContent = `Повторный автопереподбор возможен через ${Math.ceil(mon.cooldown_until - now)} с`;
     else if (s.settings.auto_retune && set.monitor_enabled) cd.textContent = (set.engine_mode === "orchestrator")
-      ? "При сбое — перепроверка через 60 с; при подтверждении оркестратор Zapret перезапустится (не чаще раза в 5 минут)"
+      ? "При сбое — быстрая перепроверка (через 5 с); при подтверждении оркестратор Zapret перезапустится (не чаще раза в 5 минут)"
       : "При сбое — перепроверка через 60 с; при подтверждении запустится переподбор стратегий";
     else cd.textContent = "";
 
@@ -599,7 +607,7 @@
       case "pool": return `Пул обновлён (${e.reason || ""}): ${(e.items || []).map((id) => candName(s, id)).join(", ")}`;
       case "active": return `Активная стратегия: «${e.name || candName(s, e.id)}» (${e.reason || ""})${e.score != null ? " · оценка " + Math.round(e.score) : ""}`;
       case "locked": return e.id === "orchestra" ? `Оркестратор Zapret: канал в норме (оценка ${e.score})` : `Стратегия «${candName(s, e.id)}» подтверждена (оценка ${e.score}) — зафиксирована`;
-      case "suspect": return e.id === "orchestra" ? `Плохая проверка оркестратора Zapret: ${e.reason || ""} — перепроверка через 60 с` : `Первая плохая проверка «${candName(s, e.id)}»: ${e.reason || ""} — перепроверка через 60 с`;
+      case "suspect": return e.id === "orchestra" ? `Плохая проверка оркестратора Zapret: ${e.reason || ""} — быстрая перепроверка через ${Math.round(e.retry_in || 5)} с` : `Первая плохая проверка «${candName(s, e.id)}»: ${e.reason || ""} — перепроверка через 60 с`;
       case "switch": return `Переключение: «${candName(s, e.frm)}» → «${e.to_name || candName(s, e.to)}»${e.score != null ? " (оценка " + Math.round(e.score) + ")" : ""} · ${e.reason || ""}`;
       case "pool_exhausted": return "Пул стратегий исчерпан — запущен полный переподбор";
       case "host_start": return `Per-host: подбор для ${e.host}${e.port && e.port !== 443 ? ":" + e.port : ""}${e.auto ? " (авто)" : ""}`;
@@ -631,7 +639,7 @@
       line.textContent = "Оркестратор Zapret включён, но ещё не запущен — нажмите «Запустить движок» или примените любую стратегию.";
     } else if (o.locked) {
       line.className = "status-line ok";
-      line.textContent = "Официальный orchestra runtime работает: канал в норме. При подтверждённой деградации (после перепроверки через минуту) оркестратор будет перезапущен, но не чаще раза в 5 минут. Исправления ZapTune: Roblox — проверенные TCP/UDP-правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass, UDP-порт VPN (WARP/Amnezia) не перехватывается.";
+      line.textContent = "Официальный orchestra runtime работает: канал в норме. При подтверждённой деградации (после быстрой перепроверки через 5 с) оркестратор будет перезапущен, но не чаще раза в 5 минут. Исправления ZapTune: Roblox — проверенные TCP/UDP-правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass, UDP-порт VPN (WARP/Amnezia) не перехватывается.";
     } else {
       line.className = "status-line";
       line.textContent = "Официальный orchestra runtime работает: для каждого соединения (TLS, HTTP, QUIC, WireGuard, MTPROTO, DNS, TCP…) стратегия подбирается на ходу. Исправления ZapTune: Roblox — проверенные TCP/UDP-правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass, UDP-порт VPN (WARP/Amnezia) не перехватывается.";

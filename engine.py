@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.4"
+APP_VERSION = "1.4.5"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -149,6 +149,12 @@ def _ws(pid, name, host, path="/?v=10&encoding=json", category="blocked", critic
                 category=category, critical=critical, weight=weight)
 
 
+def _ytvideo(pid, name, video_id="dQw4w9WgXcQ", category="blocked", critical=True, weight=1.3,
+             min_bytes=32768, body_wait=4.0):
+    return dict(id=pid, name=name, type="ytvideo", video_id=video_id, category=category,
+                critical=critical, weight=weight, min_bytes=min_bytes, body_wait=body_wait)
+
+
 def _stun(pid, name, host, port, category="voice", critical=True, weight=1.0):
     return dict(id=pid, name=name, type="stun", host=host, port=port,
                 category=category, critical=critical, weight=weight)
@@ -156,12 +162,16 @@ def _stun(pid, name, host, port, category="voice", critical=True, weight=1.0):
 
 FULL_PROBES = [
     _tcp("youtube", "YouTube", "https://www.youtube.com/", "blocked", True, 1.2),
-    _tcp("ytimg", "YouTube превью", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", "blocked", True, 1.0, 8192),
-    # Google Video (googlevideo.com): без него не грузятся сами видео YouTube (даже если сайт открывается)
+    _tcp("ytimg", "YouTube превью", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", "blocked", True, 0.9,
+         32768, min_bytes=10000, body_wait=2.5, expect=(200,)),
+    # Google Video (googlevideo.com): без него не грузятся сами видео YouTube (даже если сайт открывается).
+    # redirector проверяет только домен, а yt_video — реальный запуск видео: player API → videoplayback
+    # с краевого сервера googlevideo → первые 32 КБ потока.
     _tcp("googlevideo", "Google Video (googlevideo)", "https://redirector.googlevideo.com/generate_204",
-         "blocked", True, 1.0, 0, expect=(200, 204, 301, 302)),
+         "blocked", True, 0.9, 0, expect=(200, 204, 301, 302)),
     _tcp("googlevideo_map", "Google Video (redirector)", "https://redirector.googlevideo.com/report_mapping?di=no",
-         "blocked", False, 0.6, 4096, min_bytes=15),
+         "blocked", False, 0.5, 4096, min_bytes=15),
+    _ytvideo("yt_video", "YouTube видео (запуск)", "dQw4w9WgXcQ", "blocked", True, 1.4, 32768, 4.0),
     # Discord: сайт (реальная докачка тела, а не только заголовки), API шлюза и WebSocket-шлюз (приложение
     # зависает на «Starting…», если gateway недоступен), CDN-ассет
     _tcp("discord", "Discord (сайт)", "https://discord.com/", "blocked", True, 1.2,
@@ -198,8 +208,8 @@ FULL_PROBES = [
     _stun("stun_sipnet", "Голос/UDP (резерв, SIPNET)", "stun.sipnet.ru", 3478, "voice", False, 0.8),
 ]
 
-QUICK_IDS = {"youtube", "ytimg", "googlevideo", "discord", "discord_api", "discord_ws", "roblox", "roblox_assets",
-             "rbx_cf", "rbx_akamai", "steam", "wot_site", "wot_tanki", "github", "yandex", "vk",
+QUICK_IDS = {"youtube", "ytimg", "googlevideo", "yt_video", "discord", "discord_api", "discord_ws", "roblox",
+             "roblox_assets", "rbx_cf", "rbx_akamai", "steam", "wot_site", "wot_tanki", "github", "yandex", "vk",
              "stun_cf", "stun_sipnet"}
 QUICK_PROBES = [p for p in FULL_PROBES if p["id"] in QUICK_IDS]
 
@@ -233,6 +243,128 @@ def _ws_parse_frame(buf: bytes):
     if len(buf) < off + plen:
         return None
     return (opcode, bytes(buf[off:off + plen]), off + plen)
+
+
+_BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36")
+_YT_VR_UA = ("com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; "
+             "eureka-user Build/SQ3A.220605.009.A1) gzip")
+
+
+def _dechunk(data: bytes, limit: int = 65536) -> bytes:
+    """Раскодировать chunked-тело HTTP (сколько помещается в limit)."""
+    out = bytearray()
+    buf = bytes(data)
+    while buf and len(out) < limit:
+        line, sep, rest = buf.partition(b"\r\n")
+        if not sep:
+            break
+        try:
+            n = int(line.strip().split(b";")[0], 16)
+        except Exception:
+            break
+        if n <= 0:
+            break
+        out += rest[:n]
+        buf = rest[n + 2:] if len(rest) >= n + 2 else b""
+    return bytes(out[:limit])
+
+
+def _https_exchange(host: str, method: str, path: str, headers: dict, body: bytes = b"",
+                    timeout: float = 5.0, max_bytes: int = 2_000_000,
+                    read_deadline: float | None = None) -> dict:
+    """Один HTTPS-запрос (TLS, HTTP/1.1, Connection: close) с таймингами. Для составных проб (yt_video)."""
+    out = {"status": 0, "headers": {}, "body": b"", "conn_ms": None, "tls_ms": None,
+           "first_ms": None, "total_ms": None, "error": ""}
+    t0 = time.perf_counter()
+    sock = ssock = None
+    ctx = ssl.create_default_context()
+    try:
+        try:
+            ip = socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        except Exception as e:  # noqa: BLE001
+            out["error"] = "DNS: " + str(e)[:60]
+            return out
+        t_dns = time.perf_counter()
+        try:
+            sock = socket.create_connection((ip, 443), timeout=timeout)
+        except Exception as e:  # noqa: BLE001
+            out["error"] = "TCP: " + (type(e).__name__ if not str(e) else str(e))[:60]
+            return out
+        t_conn = time.perf_counter()
+        out["conn_ms"] = round((t_conn - t_dns) * 1000)
+        try:
+            sock.settimeout(timeout)
+            ssock = ctx.wrap_socket(sock, server_hostname=host)
+        except Exception as e:  # noqa: BLE001
+            out["error"] = "TLS: " + (type(e).__name__ if not str(e) else str(e))[:60]
+            return out
+        t_tls = time.perf_counter()
+        out["tls_ms"] = round((t_tls - t_conn) * 1000)
+        h = {"Host": host, "User-Agent": _BROWSER_UA, "Accept": "*/*", "Connection": "close"}
+        h.update(headers or {})
+        if method != "GET" or body:
+            h["Content-Length"] = str(len(body))
+        req = f"{method} {path} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in h.items()) + "\r\n"
+        ssock.sendall(req.encode("latin1", "replace") + (body or b""))
+        data = bytearray()
+        deadline = (time.perf_counter() + read_deadline) if read_deadline else None
+        t_first = None
+        while len(data) < max_bytes:
+            if deadline is not None:
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0:
+                    break
+                ssock.settimeout(min(0.75, max(0.05, remaining)))
+            else:
+                ssock.settimeout(timeout)
+            try:
+                chunk = ssock.recv(65536)
+            except socket.timeout:
+                if deadline is not None:
+                    continue
+                break
+            except Exception:  # noqa: BLE001
+                break
+            if not chunk:
+                break
+            if t_first is None:
+                t_first = time.perf_counter()
+            data += chunk
+        t_end = time.perf_counter()
+        out["first_ms"] = round((t_first - t0) * 1000) if t_first else None
+        out["total_ms"] = round((t_end - t0) * 1000)
+        raw = bytes(data)
+        head, sep, body_bytes = raw.partition(b"\r\n\r\n")
+        if not sep:
+            out["error"] = "HTTP: пустой ответ" if not raw else "HTTP: неполный ответ"
+            return out
+        line = head.split(b"\r\n", 1)[0].decode("latin1", "replace")
+        try:
+            out["status"] = int(line.split(" ")[1])
+        except Exception:
+            out["status"] = 0
+        hdrs = {}
+        for hl in head.split(b"\r\n")[1:]:
+            if b":" in hl:
+                k, v = hl.split(b":", 1)
+                hdrs[k.strip().lower()] = v.strip().lower()
+        out["headers"] = hdrs
+        if b"chunked" in hdrs.get(b"transfer-encoding", b""):
+            body_bytes = _dechunk(body_bytes, limit=min(max_bytes, 1_000_000))
+        out["body"] = body_bytes
+        return out
+    except Exception as e:  # noqa: BLE001
+        out["error"] = (type(e).__name__ + ": " + str(e))[:70]
+        return out
+    finally:
+        try:
+            if ssock is not None:
+                ssock.close()
+            elif sock is not None:
+                sock.close()
+        except Exception:
+            pass
 
 
 class Prober:
@@ -363,9 +495,13 @@ class Prober:
             elif min_bytes and body_total < min_bytes:
                 res["ok"] = False
                 err = f"загрузка не завершилась: {body_total} из ≥{min_bytes} Б"
-            elif body_needle and body_needle.encode("utf-8", "replace").lower() not in bytes(body_head).lower():
-                res["ok"] = False
-                err = f"в ответе нет «{body_needle}»"
+            elif body_needle:
+                bh = bytes(body_head)
+                if b"chunked" in hdr_low.get(b"transfer-encoding", b""):
+                    bh = _dechunk(bh, limit=65536)
+                if body_needle.encode("utf-8", "replace").lower() not in bh.lower():
+                    res["ok"] = False
+                    err = f"в ответе нет «{body_needle}»"
             if err:
                 res["error"] = err
             return res
@@ -519,6 +655,95 @@ class Prober:
             except Exception:
                 pass
 
+    def ytvideo(self, spec: dict, timeout: float = 5.0) -> dict:
+        """Реальный запуск видео YouTube: innertube player API → формат videoplayback → первые КБ потока.
+
+        Ловит случай «сайт и превью открываются, а видео не запускается / грузится очень долго»:
+        player API идёт на www.youtube.com, а сам поток — с краевого сервера *.googlevideo.com,
+        который DPI может резать или тормозить отдельно.
+        """
+        vid = spec.get("video_id") or "dQw4w9WgXcQ"
+        video_wait = float(spec.get("body_wait") or 4.0)
+        min_bytes = int(spec.get("min_bytes") or 32768)
+        res = {
+            "id": spec["id"], "name": spec["name"], "type": "ytvideo",
+            "category": spec["category"], "critical": spec["critical"],
+            "weight": spec["weight"], "url": f"https://www.youtube.com/watch?v={vid}",
+            "host": "googlevideo.com", "video_host": "", "port": 443, "api_ms": None,
+            "ok": False, "status": 0, "ttfb_ms": None, "tls_ms": None, "conn_ms": None,
+            "total_ms": None, "speed_kbps": None, "video_bytes": 0, "error": "",
+        }
+        t0 = time.perf_counter()
+        client = {"clientName": "ANDROID_VR", "clientVersion": "1.60.19", "deviceMake": "Oculus",
+                  "deviceModel": "Quest 3", "androidSdkVersion": 32, "osName": "Android",
+                  "osVersion": "12L", "hl": "en", "gl": "US"}
+        body = json.dumps({"context": {"client": client}, "videoId": vid,
+                           "contentCheckOk": True, "racyCheckOk": True}).encode()
+        api = _https_exchange("www.youtube.com", "POST", "/youtubei/v1/player?prettyPrint=false",
+                              {"Content-Type": "application/json", "User-Agent": _YT_VR_UA,
+                               "X-YouTube-Client-Name": "28", "X-YouTube-Client-Version": "1.60.19",
+                               "Origin": "https://www.youtube.com"}, body=body, timeout=timeout,
+                              max_bytes=2_000_000, read_deadline=max(2.0, timeout))
+        res["api_ms"] = api.get("total_ms")
+        res["conn_ms"] = api.get("conn_ms")
+        res["tls_ms"] = api.get("tls_ms")
+        if api.get("error") or api.get("status") != 200:
+            res["error"] = "player API: " + (api.get("error") or f"HTTP {api.get('status')}")
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+        try:
+            j = json.loads(api["body"].decode("utf-8", "replace"))
+        except Exception:  # noqa: BLE001
+            res["error"] = "player API: некорректный ответ"
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+        ps = j.get("playabilityStatus") or {}
+        if str(ps.get("status") or "") != "OK":
+            res["error"] = f"player API: {ps.get('status') or '?'} {str(ps.get('reason') or '')[:60]}".strip()
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+        sd = j.get("streamingData") or {}
+        fmts = [f for f in ((sd.get("adaptiveFormats") or []) + (sd.get("formats") or []))
+                if f.get("url") and "videoplayback" in str(f.get("url"))]
+        fmt = next((f for f in fmts if "video/mp4" in str(f.get("mimeType") or "")), fmts[0] if fmts else None)
+        if not fmt:
+            res["error"] = "player API: нет ссылок videoplayback"
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+        u = urlsplit(str(fmt["url"]))
+        vhost = u.hostname or ""
+        res["video_host"] = vhost
+        res["host"] = vhost
+        t_api_done = time.perf_counter()
+        v = _https_exchange(vhost, "GET", (u.path or "/") + (("?" + u.query) if u.query else ""),
+                            {"Range": "bytes=0-65535", "Origin": "https://www.youtube.com",
+                             "Referer": "https://www.youtube.com/", "Accept": "*/*",
+                             "User-Agent": _BROWSER_UA}, timeout=timeout,
+                            max_bytes=max(min_bytes * 3, 200000), read_deadline=video_wait)
+        res["status"] = int(v.get("status") or 0)
+        res["video_bytes"] = len(v.get("body") or b"")
+        res["conn_ms"] = v.get("conn_ms")
+        res["tls_ms"] = v.get("tls_ms")
+        if v.get("first_ms") is not None:
+            res["ttfb_ms"] = round((t_api_done - t0) * 1000 + float(v.get("first_ms") or 0))
+        res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+        if v.get("error"):
+            res["error"] = "видео: " + str(v["error"])
+            return res
+        if res["status"] not in (200, 206):
+            res["error"] = f"видео: HTTP {res['status']}"
+            return res
+        nb = int(res["video_bytes"])
+        if nb < min_bytes:
+            res["error"] = f"видео не загрузилось: {nb} из ≥{min_bytes} Б за {video_wait:g} с"
+            return res
+        try:
+            res["speed_kbps"] = round((nb / 1024.0) / max(0.002, float(v.get("total_ms") or 1) / 1000.0), 1)
+        except Exception:
+            res["speed_kbps"] = None
+        res["ok"] = True
+        return res
+
     def stun(self, spec: dict, tries: int = 3, timeout: float = 1.2) -> dict:
         host = spec["host"]
         port = int(spec["port"])
@@ -583,6 +808,8 @@ def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0) -
             return prober.stun(spec, tries=3 if spec in FULL_PROBES else 2, timeout=1.1)
         if spec.get("type") == "ws":
             return prober.ws(spec, timeout=timeout)
+        if spec.get("type") == "ytvideo":
+            return prober.ytvideo(spec, timeout=timeout)
         return prober.tcp(spec, timeout=timeout)
 
     workers = min(10, max(4, len(probes_spec)))
@@ -1643,6 +1870,7 @@ class Engine:
                 "running": True, "reason": reason, "started_at": time.time(),
                 "finished_at": None, "current_index": 0, "total": len(self.candidates),
                 "current_name": "", "results": [], "best_id": None, "cancelled": False,
+                "pause_until": 0.0, "live_applied": "",
             }
             self.state["status"]["mode"] = "tuning"
             if reason == "auto":
@@ -1711,6 +1939,23 @@ class Engine:
                      "total_ms": round(ttfb + 40, 1) if ok else 5000.0, "speed_kbps": None,
                      "error": "" if ok else "нет Hello (op 10) от WebSocket-шлюза (симуляция)"}
                 res.append(r)
+            elif spec["type"] == "ytvideo":
+                okp = q if spec["category"] == "blocked" else min(1.0, q + 0.25)
+                ok = rng.random() <= okp
+                ttfb = round(rng.uniform(500, 1200) + (1 - q) * rng.uniform(500, 3000), 1)
+                api_ms = round(rng.uniform(350, 900) + (1 - q) * rng.uniform(200, 1500), 1)
+                r = {"id": spec["id"], "name": spec["name"], "type": "ytvideo",
+                     "category": spec["category"], "critical": spec["critical"],
+                     "weight": spec["weight"], "url": f"https://www.youtube.com/watch?v={spec.get('video_id', '')}",
+                     "host": "googlevideo.com", "video_host": "rr1---sn-sim.googlevideo.com" if ok else "",
+                     "port": 443, "api_ms": api_ms, "ok": ok, "status": 206 if ok else 0,
+                     "ttfb_ms": ttfb if ok else None, "tls_ms": round(rng.uniform(40, 160), 1) if ok else None,
+                     "conn_ms": round(rng.uniform(20, 80), 1) if ok else None,
+                     "total_ms": ttfb + 80 if ok else 9000.0,
+                     "speed_kbps": round(rng.uniform(60, 800), 1) if ok else None,
+                     "video_bytes": 65536 if ok else 0,
+                     "error": "" if ok else "видео не загрузилось: 0 из ≥32768 Б (симуляция)"}
+                res.append(r)
             else:
                 okp = q if spec["category"] == "blocked" else min(1.0, q + 0.25)
                 ok = rng.random() <= okp
@@ -1761,6 +2006,26 @@ class Engine:
             return score >= self.LIVE_APPLY_MIN_SCORE
         return score >= float(cur_score) + self.LIVE_APPLY_MARGIN
 
+    # Паузы между проверками оставшихся кандидатов, когда лучшая стратегия уже применена и работает:
+    # сначала быстро (вдруг следующая ещё лучше), затем всё реже, чтобы не мешать работе (до 30 с).
+    TUNE_BG_PAUSES = (0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0)
+
+    def _restore_candidate_engine(self, cid):
+        """Запустить winws2 с уже применённой стратегией (между проверками кандидатов), не меняя состояние."""
+        cand = self._cand(cid) if cid else None
+        if not cand:
+            return False, "кандидат не найден"
+        if self.simulate:
+            self.winws.start(Path(cand["preset"] or cand["name"]), cand["id"], cand,
+                             overrides=self._active_overrides(cand) or None)
+            return True, ""
+        try:
+            self.winws.kill_winws()
+            return self.winws.start(Path(cand["preset"]), cand["id"], cand,
+                                    overrides=self._active_overrides(cand) or None)
+        except Exception as e:  # noqa: BLE001
+            return False, str(e)
+
     def _tuning_worker(self, reason):
         cands = list(self.candidates)
         results = [{
@@ -1771,9 +2036,12 @@ class Engine:
         self._publish_results(results)
         best = None
         # «лучший на текущий момент» применяется сразу, как только находится лучше работающей стратегии;
-        # подбор при этом продолжается, и каждая следующая более хорошая стратегия снова применяется
+        # подбор при этом продолжается: после проверки очередного кандидата winws2 возвращается к лучшей
+        # применённой стратегии и делает паузу, чтобы она реально работала, пока идёт подбор
         live_ok = (self.state["settings"].get("engine_mode") or "winws2") != "orchestrator"
         applied_id, applied_score = self._current_engine_score() if live_ok else (None, None)
+        live_applied = False
+        bg_step = 0
         try:
             for idx, cand in enumerate(cands):
                 if self._cancel_tuning.is_set():
@@ -1822,6 +2090,7 @@ class Engine:
                 self._publish_results(results)
                 if self._cancel_tuning.is_set():
                     break
+                just_applied = False
                 # если кандидат лучше работающей сейчас стратегии — применяем сразу, не дожидаясь конца подбора
                 if (live_ok and entry.get("status") == "done" and entry.get("score") is not None
                         and self._live_better(entry.get("metrics"), applied_score)):
@@ -1831,14 +2100,38 @@ class Engine:
                                                              during_tuning=True)
                     if ok_live:
                         applied_id, applied_score = cand["id"], new_score
+                        live_applied = True
+                        just_applied = True
+                        bg_step = 0
+                        with self.lock:
+                            self.state["tuning"]["live_applied"] = applied_id
                         prev_c = self._cand(prev_id) if prev_id else None
                         was = ("«" + prev_c["name"] + "»" + (f" ({prev_score})" if prev_score is not None else "")
                                if prev_c else "текущей стратегии")
                         self.add_log("ok", f"«{cand['name']}» лучше {was}: оценка {new_score} — применяю сразу, "
-                                           f"подбор продолжается")
+                                           f"подбор продолжается (стратегия работает, остальные проверяются с паузами)")
                     else:
                         self.add_log("err", f"Не удалось сразу применить «{cand['name']}»: "
                                             f"{str(err_live)[:160]} — подбор продолжается")
+                if live_applied and live_ok and not self._cancel_tuning.is_set():
+                    # Применённая лучшая стратегия должна РАБОТАТЬ: после проверки очередного кандидата
+                    # возвращаем winws2 к ней (кандидат занимал winws2 только на время своей проверки)
+                    # и делаем паузу, чтобы она работала всё это время; со временем паузы растут (до 30 с).
+                    if not just_applied:
+                        r_ok, r_err = self._restore_candidate_engine(applied_id)
+                        if not r_ok:
+                            ac = self._cand(applied_id)
+                            self.add_log("err", f"Не удалось вернуть «{ac['name'] if ac else applied_id}»: {str(r_err)[:160]}")
+                    pause = self.TUNE_BG_PAUSES[min(bg_step, len(self.TUNE_BG_PAUSES) - 1)]
+                    bg_step += 1
+                    if pause > 0 and idx + 1 < len(cands) and not self._cancel_tuning.is_set():
+                        ac = self._cand(applied_id)
+                        with self.lock:
+                            self.state["tuning"]["pause_until"] = time.time() + pause
+                            self.state["tuning"]["current_name"] = ac["name"] if ac else ""
+                        self._cancel_tuning.wait(pause)
+                        with self.lock:
+                            self.state["tuning"]["pause_until"] = 0.0
 
             cancelled = self._cancel_tuning.is_set()
             valid = [r for r in results if r["status"] == "done" and r.get("score") is not None]
@@ -1850,6 +2143,7 @@ class Engine:
                 self.state["tuning"]["running"] = False
                 self.state["tuning"]["finished_at"] = time.time()
                 self.state["tuning"]["cancelled"] = cancelled
+                self.state["tuning"]["pause_until"] = 0.0
                 self.state["tuning"]["results"] = copy.deepcopy(results)
                 self.state["tuning"]["best_id"] = best["id"] if best else None
                 if not cancelled:
@@ -2969,13 +3263,24 @@ class Engine:
             if bad:
                 self.add_log("warn", f"Мониторинг: деградация ({'; '.join(bad_reasons)}) [{consecutive}/2]")
                 if consecutive == 1 and settings.get("auto_retune", True):
-                    # Перепроверка только через минуту: одиночный обрыв связи (или кратковременный сбой
-                    # сервиса) не должен запускать переподбор/переключение стратегии.
+                    if orch_mode:
+                        # Официальный оркестратор Zapret: перепроверяем почти сразу, а не через минуту —
+                        # так сразу видно, разовый это сбой или нет; если сбой подтвердится,
+                        # оркестратор перезапустится (не чаще раза в 5 минут).
+                        retry_s = 5.0
+                        with self.lock:
+                            self.state["monitor"]["next_check"] = time.time() + retry_s
+                            self.state["orchestrator"]["locked"] = False
+                            self._orch_journal("suspect", id=active, reason="; ".join(bad_reasons)[:160],
+                                               retry_in=retry_s)
+                        self.add_log("warn", "Оркестратор Zapret: похоже на сбой — перепроверю почти сразу "
+                                             f"(через {retry_s:g} с); если сбой подтвердится, перезапущу оркестратор")
+                        self._persist()
+                        return
+                    # winws2: перепроверка только через минуту: одиночный обрыв связи (или кратковременный
+                    # сбой сервиса) не должен запускать переподбор стратегии.
                     with self.lock:
                         self.state["monitor"]["next_check"] = time.time() + 60.0
-                        if orch_mode:
-                            self.state["orchestrator"]["locked"] = False
-                            self._orch_journal("suspect", id=active, reason="; ".join(bad_reasons)[:160])
                     self.add_log("warn", "Похоже на разовый сбой — перепроверю соединение через 60 с; "
                                          "переподбор/переключение запущу только если сбой подтвердится")
                     self._persist()
@@ -2997,7 +3302,7 @@ class Engine:
                         with self.lock:
                             self.state["monitor"]["cooldown_until"] = time.time() + 300
                             self._orch_journal("orch_restart", reason="; ".join(bad_reasons)[:160])
-                        self.add_log("warn", "Оркестратор Zapret: деградация подтверждена (после перепроверки через минуту) — "
+                        self.add_log("warn", "Оркестратор Zapret: деградация подтверждена (после быстрой перепроверки) — "
                                              "перезапускаю официальный оркестратор")
                         self._apply_official_orchestra(reason="auto", baseline=self.state["monitor"].get("baseline"))
                         self._persist()
