@@ -116,15 +116,15 @@ def elevate(argv):
 def _kill_old(target: Path, log):
     """Останавливает работающий ZapTune (из этой папки), чтобы можно было обновить файлы."""
     port_file = target / "data" / "port.txt"
-    had_exe = (target / "ZapTune.exe").is_file()
     port = None
     try:
         if port_file.is_file():
             port = int(port_file.read_text(encoding="utf-8").strip())
     except Exception:
         port = None
-    # останавливаем только экземпляр, установленный в эту же папку (или старую версию без port.txt)
-    ports = [port] if port else ([8787] if had_exe else [])
+    # Останавливаем только экземпляр, установленный в эту же папку: его порт записан в data\port.txt.
+    # (Без port.txt не трогаем чужой ZapTune на 8787 — просто добиваем процессы из target ниже.)
+    ports = [port] if port else []
     for p in ports:
         try:
             import urllib.request

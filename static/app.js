@@ -49,6 +49,9 @@
     warpBusy: false,
     updateBusy: false,
     updateInfo: null,
+    updateErrShown: "",
+    updateDoneShown: "",
+    fastTimer: null,
     allCandsSig: "",
     orchHostsSig: "",
     orchHostBusy: false,
@@ -1175,21 +1178,45 @@
     $("set-auto-apply-label").textContent = aa.checked ? "включён" : "выключен";
     aa.disabled = !s.status.can_control;
 
-    // обновления
+    // обновления + самообновление
     const upd = s.update || {};
+    const prog = upd.progress || {};
     $("update-repo").textContent = upd.repo ? `Репозиторий обновлений: github.com/${upd.repo}` : "Репозиторий обновлений не настроен (updater.py: GITHUB_REPO)";
     const info = ui.updateInfo || upd.last || null;
+    const installing = !!prog.running;
     const urow = $("update-row");
-    if (info) {
+    const pwrap = $("update-progress-wrap");
+    const ib = $("btn-update-install");
+    if (info || prog.error || prog.message) {
       urow.hidden = false;
-      $("update-result").textContent = info.message || "";
+      const canInstall = !!(info && info.available && upd.install_supported && !installing);
+      ib.hidden = !canInstall;
+      if (canInstall) ib.textContent = `Обновить до ${info.latest || ""}`.trim();
+      ib.disabled = installing;
       const ub = $("btn-update-open");
-      ub.hidden = !(info.available && info.url);
-      ub.dataset.url = info.url || "";
+      ub.hidden = installing || !(info && info.available && info.url);
+      ub.dataset.url = (info && info.url) || "";
+      let msg = (info && info.message) || "";
+      if (prog.error) msg = "Ошибка обновления: " + prog.error;
+      else if (prog.stage === "done" && prog.message) msg = prog.message;
+      else if (installing) msg = prog.stage || "Обновление…";
+      $("update-result").textContent = msg || "—";
     } else {
       urow.hidden = true;
+      ib.hidden = true;
     }
-    $("btn-update-check").disabled = !!ui.updateBusy;
+    if (installing) {
+      pwrap.hidden = false;
+      const pct = clamp(Number(prog.percent) || 0, 0, 100);
+      $("update-progress-bar").style.width = pct + "%";
+      const dl = prog.total ? ` · ${(prog.downloaded / 1048576).toFixed(1)} / ${(prog.total / 1048576).toFixed(1)} МБ` : "";
+      $("update-progress-text").textContent = (prog.stage || "Обновление…") + dl;
+    } else {
+      pwrap.hidden = true;
+    }
+    if (prog.error && ui.updateErrShown !== prog.error) { ui.updateErrShown = prog.error; toast("Обновление: " + prog.error, "err"); }
+    if (prog.stage === "done" && prog.message && ui.updateDoneShown !== prog.message) { ui.updateDoneShown = prog.message; toast(prog.message, "ok"); }
+    $("btn-update-check").disabled = !!ui.updateBusy || installing;
     $("btn-update-check").textContent = ui.updateBusy ? "Проверяю…" : "Проверить обновления";
 
     const cands = s.candidates || [];
@@ -1239,6 +1266,13 @@
       const s = await r.json();
       ui.snap = s;
       renderAll(s);
+      // во время самообновления опрашиваем чаще, чтобы показывать прогресс
+      clearTimeout(ui.fastTimer);
+      if (s.update && s.update.progress && s.update.progress.running) {
+        ui.fastTimer = setTimeout(() => {
+          if (ui.snap && ui.snap.update && ui.snap.update.progress && ui.snap.update.progress.running) refresh(true);
+        }, 600);
+      }
     } catch (e) {
       const chip = $("status-chip");
       chip.className = "status-chip bad";
@@ -1516,6 +1550,18 @@
     $("btn-update-open").addEventListener("click", async (e) => {
       const url = e.currentTarget.dataset.url || "";
       if (url) await api("/api/open_update", { url });
+    });
+    $("btn-update-install").addEventListener("click", async () => {
+      const s = ui.snap || {};
+      const info = ui.updateInfo || (s.update && s.update.last) || null;
+      if (!info || !info.available) return;
+      if (!confirm(`Скачать обновление ${info.latest} (~80 МБ), установить и перезапустить ZapTune?\n\nПриложение закроется, установит новую версию и откроется снова. Настройки и данные сохранятся.`)) return;
+      if (!voiceConfirm()) return;
+      ui.updateErrShown = "";
+      ui.updateDoneShown = "";
+      const j = await api("/api/update/install", {});
+      if (j.ok) toast("Скачиваю обновление…");
+      refresh(true);
     });
 
     // ---- WARP ----

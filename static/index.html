@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.4.0</div>
+      <div class="version" id="version-label">v1.4.2</div>
     </div>
   </aside>
 
@@ -689,7 +689,17 @@
           </div>
           <div class="warp-placeholder" style="margin-top:14px">
             <div class="warp-row"><span>Обновления ZapTune</span><button class="btn small" id="btn-update-check">Проверить обновления</button></div>
-            <div class="warp-row" id="update-row" hidden><span class="muted" id="update-result">—</span><button class="btn small primary" id="btn-update-open" hidden>Открыть релиз</button></div>
+            <div class="warp-row" id="update-row" hidden>
+              <span class="muted" id="update-result">—</span>
+              <span class="update-btns">
+                <button class="btn small primary" id="btn-update-install" hidden>Обновить</button>
+                <button class="btn small" id="btn-update-open" hidden>Открыть релиз</button>
+              </span>
+            </div>
+            <div class="warp-row" id="update-progress-wrap" hidden>
+              <div class="update-progress-bar"><div class="bar"><div class="bar-fill grad" id="update-progress-bar" style="width:0%"></div></div></div>
+              <span class="muted small" id="update-progress-text">—</span>
+            </div>
           </div>
           <p class="muted small" id="update-repo" style="margin-top:10px"></p>
         </div>

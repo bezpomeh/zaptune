@@ -28,7 +28,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.2"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -868,6 +868,8 @@ class Engine:
         self.warp = WarpManager(DATA_DIR, log_cb=self.add_log, simulate=simulate,
                                 app_dir=APP_DIR, resource_dir=RESOURCE_DIR)
         self.last_update = None
+        self.update_progress = {"running": False, "stage": "", "percent": 0, "downloaded": 0, "total": 0,
+                                "message": "", "error": "", "version": ""}
         self.candidates = self._discover_candidates()
         self.state = self._initial_state()
         self._load_persisted()
@@ -1144,7 +1146,9 @@ class Engine:
             repo = _upd.GITHUB_REPO
         except Exception:
             repo = ""
-        snap["update"] = {"current": APP_VERSION, "repo": repo, "last": self.last_update}
+        snap["update"] = {"current": APP_VERSION, "repo": repo, "last": self.last_update,
+                          "install_supported": bool(self.simulate or (FROZEN and os.name == "nt")),
+                          "progress": dict(self.update_progress)}
         # защита звонков Discord: активен ли звонок сейчас
         try:
             vg_enabled = bool(self.state["settings"].get("voice_guard", True))
@@ -1608,6 +1612,110 @@ class Engine:
         self.last_update = res
         self.add_log("info", "Обновления: " + str(res.get("message") or ""))
         return res
+
+    # ---------- самообновление ----------
+    def _set_update_progress(self, **kw):
+        with self.lock:
+            self.update_progress.update(kw)
+
+    def start_self_update(self):
+        """Скачать установщик последнего релиза, установить его поверх текущей папки и перезапуститься."""
+        with self.lock:
+            upd = self.last_update
+            if not upd or not upd.get("available") or not upd.get("latest"):
+                return False, "Обновлений нет — сначала нажмите «Проверить обновления»"
+            if self.update_progress.get("running"):
+                return False, "Обновление уже выполняется"
+            if not (self.simulate or (FROZEN and os.name == "nt")):
+                return False, "Самообновление доступно только в установленной версии ZapTune.exe"
+            if self.state["tuning"]["running"]:
+                return False, "Идёт автоподбор — дождитесь завершения или остановите его"
+            if getattr(self, "_host_running", False):
+                return False, "Идёт подбор для хоста — дождитесь завершения"
+            tag = str(upd.get("latest"))
+            repo = str(upd.get("repo") or "")
+            self.update_progress = {"running": True, "stage": f"Подготовка обновления {tag}…", "percent": 0,
+                                    "downloaded": 0, "total": 0, "message": "", "error": "", "version": tag}
+        self.add_log("info", f"Обновление: начинаю загрузку версии {tag}…")
+        threading.Thread(target=self._update_worker, args=(repo, tag), daemon=True,
+                         name="zaptune-update").start()
+        return True, ""
+
+    def _update_worker(self, repo: str, tag: str):
+        import tempfile as _tf
+        try:
+            import updater as _upd
+            repo = repo or _upd.GITHUB_REPO
+            if self.simulate:
+                total = 80_000_000
+                for pct in range(0, 101, 5):
+                    time.sleep(0.12)
+                    self._set_update_progress(percent=pct, downloaded=int(total * pct / 100), total=total,
+                                              stage=f"Скачивание обновления {tag}… {pct}%")
+                self._set_update_progress(stage="Установка и перезапуск…", percent=100)
+                time.sleep(0.6)
+                msg = (f"Обновление {tag} установлено (симуляция) — в реальной версии ZapTune "
+                       f"закрылся бы и открылся уже новой версией")
+                self._set_update_progress(running=False, stage="done", message=msg)
+                self.add_log("ok", msg)
+                return
+            dest = Path(_tf.gettempdir()) / f"ZapTuneSetup_update_{tag.lstrip('v')}.exe"
+            try:
+                if dest.exists():
+                    dest.unlink()
+            except Exception:
+                pass
+
+            def cb(done, total):
+                pct = int(done * 100 / total) if total else 0
+                self._set_update_progress(downloaded=done, total=total, percent=pct,
+                                          stage=f"Скачивание обновления {tag}… {pct}%")
+
+            self._set_update_progress(stage=f"Скачивание обновления {tag}…")
+            ok, err = _upd.download_installer(repo, dest, progress_cb=cb, tag=tag)
+            if not ok:
+                self._set_update_progress(running=False, error=str(err), stage="error")
+                self.add_log("err", "Обновление: " + str(err))
+                return
+            try:
+                size_mb = dest.stat().st_size / 1048576.0
+            except Exception:
+                size_mb = 0
+            args = [str(dest), "--silent", "--target", str(APP_DIR)]
+            try:
+                if not bool(self.autostart.status(force=True).get("exists")):
+                    args.append("--no-autostart")
+            except Exception:
+                pass
+            self._set_update_progress(stage="Остановка ZapTune и установка обновления…", percent=100)
+            self.add_log("info", f"Обновление: установщик {tag} скачан ({size_mb:.0f} МБ), "
+                                 f"останавливаю ZapTune и запускаю установку (winws2/прокси/DNS будут остановлены)")
+            self._persist()
+            # Сначала штатно останавливаем движок (winws2, Telegram-прокси, WARP, DoH-DNS с восстановлением
+            # прежних DNS), чтобы установщик не прервал это завершение принудительно.
+            try:
+                self.shutdown()
+            except Exception:
+                pass
+            time.sleep(0.5)
+            flags = 0x08000000 if os.name == "nt" else 0
+            proc = subprocess.Popen(args, cwd=str(dest.parent), creationflags=flags)
+            try:
+                rc = proc.wait(timeout=240)
+            except Exception:
+                rc = None
+            # Сюда попадаем, только если приложение всё ещё живо (установщик сам вызывает /api/shutdown).
+            if rc is not None and rc != 0:
+                msg = (f"Установщик завершился с кодом {rc}. Скачайте обновление вручную на странице релиза "
+                       f"или перезапустите ZapTune и повторите.")
+                self._set_update_progress(running=False, stage="error", error=msg)
+                self.add_log("err", "Обновление: " + msg)
+            else:
+                self._set_update_progress(running=False, stage="done",
+                                          message="Установщик завершил работу — перезапустите ZapTune вручную")
+        except Exception as e:  # noqa: BLE001
+            self._set_update_progress(running=False, stage="error", error=f"Ошибка обновления: {e}")
+            self.add_log("err", f"Обновление: ошибка: {e}")
 
     # ---------- защита активных звонков (Discord) и ручной пуск/стоп движка ----------
     def voice_guard_active(self):

@@ -488,6 +488,8 @@ svg { display: block; }
 .orch-item .n { color: var(--dim); font-family: var(--mono); font-size: 11px; }
 .orch-item .s { color: var(--muted); font-variant-numeric: tabular-nums; }
 
+.update-btns { display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: 0 0 auto; }
+.update-progress-bar { flex: 1 1 auto; min-width: 160px; }
 .orch-host-box { margin-top: 6px; }
 .orch-port { flex: 0 0 86px !important; min-width: 86px !important; text-align: center; }
 .cand-apply-list { display: flex; flex-direction: column; gap: 2px; }

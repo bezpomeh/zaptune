@@ -347,6 +347,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/update/check":
                 self._json({"ok": True, "result": eng.check_updates()})
                 return
+            if path == "/api/update/install":
+                ok, err = eng.start_self_update()
+                self._json({"ok": ok, "error": err})
+                return
             if path == "/api/open_update":
                 url = str(body.get("url") or "")
                 if url.startswith("https://github.com/"):
