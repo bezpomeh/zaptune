@@ -12,11 +12,15 @@ from __future__ import annotations
 
 import base64
 import datetime
+import hashlib
+import ipaddress
 import json
 import os
 import re
 import shutil
 import socket
+import ssl
+import struct
 import subprocess
 import tempfile
 import threading
@@ -120,6 +124,180 @@ def download_wintun(dst: Path, timeout: float = 90.0) -> bool:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+_AWG_KEYS = {"jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"}
+
+
+def _norm_cidr(addr: str) -> str:
+    a = str(addr).strip()
+    if not a:
+        return ""
+    try:
+        ip = ipaddress.ip_address(a)
+        return a + ("/32" if ip.version == 4 else "/128")
+    except Exception:
+        try:
+            ipaddress.ip_network(a, strict=False)
+            return a
+        except Exception:
+            return a
+
+
+def _split_endpoint(ep: str) -> tuple:
+    ep = str(ep or "").strip()
+    if not ep:
+        return "", 51820
+    if ep.startswith("["):
+        host, _, rest = ep[1:].partition("]")
+        port = rest.lstrip(":").strip()
+        return host.strip(), int(port) if port.isdigit() else 51820
+    if ep.count(":") == 1:
+        host, port = ep.split(":", 1)
+        return host.strip(), int(port) if port.strip().isdigit() else 51820
+    return ep, 51820
+
+
+def parse_wg_conf(text: str) -> dict:
+    """Разбор .conf WireGuard / AmneziaVPN (INI: [Interface] + [Peer]...)."""
+    section, iface, peers, cur, awg_keys = "", {}, [], None, []
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith(";"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line.strip("[]").strip().lower()
+            if section == "peer":
+                cur = {}
+                peers.append(cur)
+            continue
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        kl = k.lower()
+        if section == "interface":
+            iface[kl] = v
+            if kl in _AWG_KEYS:
+                awg_keys.append(k)
+        elif section == "peer" and cur is not None:
+            cur[kl] = v
+    if not iface.get("privatekey"):
+        raise ValueError("нет PrivateKey в секции [Interface]")
+    addresses = [_norm_cidr(x) for x in re.split(r"[,\s]+", iface.get("address", "")) if x.strip()]
+    addresses = [a for a in addresses if a]
+    if not addresses:
+        raise ValueError("нет Address в секции [Interface]")
+    wg_peers, ep_first = [], ""
+    for p in peers:
+        pub, ep = p.get("publickey"), p.get("endpoint")
+        if not pub or not ep:
+            continue
+        host, port = _split_endpoint(ep)
+        if not host:
+            continue
+        allowed = [_norm_cidr(x) for x in (p.get("allowedips") or "0.0.0.0/0, ::/0").split(",") if x.strip()]
+        allowed = [a for a in allowed if a] or ["0.0.0.0/0", "::/0"]
+        keep = int(p["persistentkeepalive"]) if str(p.get("persistentkeepalive", "")).isdigit() else 0
+        wg_peers.append({"public_key": pub, "pre_shared_key": p.get("presharedkey", ""), "address": host,
+                         "port": int(port), "allowed_ips": allowed, "keepalive": keep})
+        if not ep_first:
+            ep_first = f"{host}:{port}"
+    if not wg_peers:
+        raise ValueError("нет ни одного [Peer] с PublicKey и Endpoint")
+    mtu = int(iface["mtu"]) if str(iface.get("mtu", "")).isdigit() else 0
+    return {"private_key": iface["privatekey"], "addresses": addresses, "mtu": mtu, "dns": iface.get("dns", ""),
+            "peers": wg_peers, "endpoint": ep_first, "awg": bool(awg_keys), "awg_keys": awg_keys}
+
+
+def build_wg_endpoint_from_conf(conf_text: str) -> dict:
+    """WireGuard-эндпоинт sing-box из .conf Amnezia/WireGuard."""
+    info = parse_wg_conf(conf_text)
+    peers = []
+    for p in info["peers"]:
+        host = p["address"]
+        ip = host
+        try:
+            ipaddress.ip_address(host)
+        except Exception:
+            try:
+                ip = socket.gethostbyname(host)
+            except Exception:
+                ip = host
+        peer = {"address": ip, "port": int(p["port"]), "public_key": p["public_key"],
+                "allowed_ips": p["allowed_ips"] or ["0.0.0.0/0", "::/0"],
+                "persistent_keepalive_interval": int(p.get("keepalive") or 25)}
+        if p.get("pre_shared_key"):
+            peer["pre_shared_key"] = p["pre_shared_key"]
+        peers.append(peer)
+    return {"type": "wireguard", "tag": "warp", "mtu": int(info.get("mtu") or 1280),
+            "address": list(info["addresses"]), "private_key": info["private_key"], "peers": peers}
+
+
+def _socks5_https_trace(port: int, host: str = "www.cloudflare.com", path: str = "/cdn-cgi/trace",
+                        timeout: float = 9.0) -> tuple:
+    """Проверка туннеля: HTTPS-запрос через локальный SOCKS5 sing-box."""
+    t0 = time.perf_counter()
+    s = None
+    try:
+        s = socket.create_connection(("127.0.0.1", int(port)), timeout=timeout)
+        s.settimeout(timeout)
+        s.sendall(b"\x05\x01\x00")
+        r = s.recv(2)
+        if len(r) < 2 or r[0] != 5 or r[1] != 0:
+            return False, "SOCKS5: прокси недоступен"
+        hb = host.encode("idna")
+        s.sendall(b"\x05\x01\x00\x03" + bytes([len(hb)]) + hb + struct.pack(">H", 443))
+        r = s.recv(4)
+        if len(r) < 4 or r[0] != 5 or r[1] != 0:
+            return False, f"VPN не пускает трафик (SOCKS код {r[1] if len(r) > 1 else '?'})"
+        atyp = r[3]
+        if atyp == 1:
+            s.recv(6)
+        elif atyp == 4:
+            s.recv(18)
+        elif atyp == 3:
+            ln = s.recv(1)
+            s.recv((ln[0] if ln else 0) + 2)
+        ss = ssl.create_default_context().wrap_socket(s, server_hostname=host)
+        s = None
+        ss.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: ZapTune\r\nConnection: close\r\n\r\n".encode())
+        data = b""
+        while len(data) < 4096:
+            try:
+                ch = ss.recv(2048)
+            except Exception:
+                break
+            if not ch:
+                break
+            data += ch
+            if b"\r\n\r\n" in data and b"warp=" in data:
+                break
+        try:
+            ss.close()
+        except Exception:
+            pass
+        txt = data.decode("utf-8", "replace")
+        first = txt.split("\r\n", 1)[0]
+        if " 200 " not in first:
+            return False, f"VPN: неожиданный ответ проверки ({first[:40]})"
+        kv = {}
+        for line in txt.splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                kv[k.strip()] = v.strip()
+        ms = round((time.perf_counter() - t0) * 1000)
+        return True, f"Соединение работает: IP {kv.get('ip', '?')}, задержка {ms} мс"
+    except Exception as e:  # noqa: BLE001
+        return False, f"Соединение не работает: {type(e).__name__}: {str(e)[:90]}"
+    finally:
+        try:
+            if s is not None:
+                s.close()
+        except Exception:
+            pass
+
+
 class WarpManager:
     def __init__(self, data_dir: Path, log_cb=None, simulate: bool = False,
                  app_dir: Path | None = None, resource_dir: Path | None = None):
@@ -127,6 +305,8 @@ class WarpManager:
         self.work_dir = self.data_dir / "warp"
         self.cfg_path = self.data_dir / "warp.json"
         self.creds_path = self.data_dir / "warp_creds.json"
+        self.amnezia_path = self.data_dir / "amnezia.json"
+        self.amnezia = {"profiles": [], "active": ""}
         self.sb_config_path = self.work_dir / "singbox.json"
         self.log_path = self.work_dir / "warp.log"
         self.log_cb = log_cb or (lambda level, msg: None)
@@ -134,9 +314,10 @@ class WarpManager:
         self.app_dir = Path(app_dir) if app_dir else self.data_dir.parent
         self.resource_dir = Path(resource_dir) if resource_dir else self.app_dir
         self.lock = threading.RLock()
-        self.cfg = {"apps": [], "mode": "include", "auto_start": False}
+        self.cfg = {"apps": [], "mode": "include", "auto_start": False, "provider": "warp"}
         self.error = ""
         self._load()
+        self._load_amnezia()
         self._sing_proc = None
         self._sing_started = None
         self._sim_connected = False
@@ -156,8 +337,111 @@ class WarpManager:
                     if data.get("mode") in ("include", "exclude"):
                         self.cfg["mode"] = data["mode"]
                     self.cfg["auto_start"] = bool(data.get("auto_start"))
+                    if data.get("provider") in ("warp", "amnezia"):
+                        self.cfg["provider"] = data["provider"]
         except Exception:
             pass
+
+    def _load_amnezia(self):
+        try:
+            if self.amnezia_path.is_file():
+                data = json.loads(self.amnezia_path.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and isinstance(data.get("profiles"), list):
+                    profs = [p for p in data["profiles"]
+                             if isinstance(p, dict) and p.get("id") and isinstance(p.get("conf"), str)]
+                    self.amnezia = {"profiles": profs, "active": str(data.get("active") or "")}
+        except Exception:
+            pass
+        ids = [p["id"] for p in self.amnezia.get("profiles") or []]
+        if self.amnezia.get("active") not in ids:
+            self.amnezia["active"] = ids[0] if ids else ""
+
+    def _save_amnezia(self):
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            with self.lock:
+                data = json.loads(json.dumps(self.amnezia))
+            tmp = self.amnezia_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, self.amnezia_path)
+        except Exception:
+            pass
+
+    def amnezia_active(self):
+        with self.lock:
+            aid = self.amnezia.get("active")
+            for p in self.amnezia.get("profiles") or []:
+                if p.get("id") == aid:
+                    return dict(p)
+        return None
+
+    def amnezia_add(self, filename: str, text: str):
+        if not text or len(str(text)) > 200_000:
+            return False, "Пустой или слишком большой файл конфигурации"
+        text = str(text).replace("\r\n", "\n")
+        try:
+            info = parse_wg_conf(text)
+        except Exception as e:  # noqa: BLE001
+            return False, f"Не удалось разобрать .conf: {e}"
+        pid = hashlib.sha1(text.strip().encode("utf-8", "replace")).hexdigest()[:10]
+        name = os.path.basename(str(filename or "config.conf").replace("\\", "/"))[:80] or "config.conf"
+        warn = ""
+        if info.get("awg"):
+            warn = ("В конфиге есть параметры AmneziaWG (Jc/Jmin/Jmax/S1/S2/H1–H4/I*) — sing-box их не применяет. "
+                    "Если соединение не поднимется, нужен .conf в режиме обычного WireGuard.")
+        prof = {"id": pid, "name": name, "conf": text, "endpoint": info.get("endpoint") or "",
+                "addresses": info.get("addresses") or [], "awg": bool(info.get("awg")),
+                "warning": warn, "added_at": time.time()}
+        with self.lock:
+            profs = [p for p in (self.amnezia.get("profiles") or []) if p.get("id") != pid]
+            profs.append(prof)
+            self.amnezia["profiles"] = profs
+            ids = [p["id"] for p in profs]
+            if self.amnezia.get("active") not in ids:
+                self.amnezia["active"] = pid
+            self._save_amnezia()
+        self.log_cb("ok", f"Amnezia: конфиг «{name}» загружен ({prof['endpoint'] or 'endpoint не указан'})")
+        if warn:
+            self.log_cb("warn", "Amnezia: " + warn)
+        return True, ""
+
+    def amnezia_remove(self, pid: str):
+        pid = str(pid or "")
+        restart = False
+        with self.lock:
+            profs = self.amnezia.get("profiles") or []
+            if not any(p.get("id") == pid for p in profs):
+                return False, "Конфиг не найден"
+            was_active = self.amnezia.get("active") == pid
+            self.amnezia["profiles"] = [p for p in profs if p.get("id") != pid]
+            if was_active:
+                self.amnezia["active"] = self.amnezia["profiles"][0]["id"] if self.amnezia["profiles"] else ""
+            self._save_amnezia()
+        if was_active and (self.cfg.get("provider") or "warp") == "amnezia" and self.split_running():
+            self.stop_split()
+            restart = True
+        self.log_cb("info", "Amnezia: конфиг удалён")
+        return True, ("Туннель остановлен — выберите или загрузите следующий конфиг и запустите снова" if restart else "")
+
+    def amnezia_select(self, pid: str):
+        pid = str(pid or "")
+        with self.lock:
+            profs = self.amnezia.get("profiles") or []
+            prof = next((p for p in profs if p.get("id") == pid), None)
+            if prof is None:
+                return False, "Конфиг не найден"
+            self.amnezia["active"] = pid
+            self._save_amnezia()
+            name = prof.get("name") or pid
+        if (self.cfg.get("provider") or "warp") == "amnezia" and self.split_running():
+            self.stop_split()
+            ok, err = self.start_split()
+            if not ok:
+                return False, err
+            self.log_cb("ok", f"Amnezia: активный конфиг «{name}», туннель перезапущен на нём")
+            return True, ""
+        self.log_cb("info", f"Amnezia: выбран конфиг «{name}»")
+        return True, ""
 
     def _save(self):
         try:
@@ -192,6 +476,10 @@ class WarpManager:
                 self.cfg["mode"] = patch["mode"]
             if "auto_start" in patch:
                 self.cfg["auto_start"] = bool(patch["auto_start"])
+            if "provider" in patch:
+                if patch["provider"] not in ("warp", "amnezia"):
+                    return False, "Источник VPN должен быть warp или amnezia"
+                self.cfg["provider"] = patch["provider"]
             self._save()
         return True, ""
 
@@ -506,19 +794,23 @@ class WarpManager:
                 "address": ["172.19.0.1/30"], "mtu": 1400,
                 "auto_route": True, "strict_route": False, "stack": "mixed",
             })
-        endpoint = {
-            "type": "wireguard", "tag": "warp", "mtu": 1280,
-            "address": [str(creds.get("ipv4") or "172.16.0.2") + "/32"],
-            "private_key": creds["private_key"],
-            "peers": [{
-                "address": creds.get("endpoint_ip") or FALLBACK_ENDPOINT_IP,
-                "port": int(creds.get("endpoint_port") or FALLBACK_ENDPOINT_PORT),
-                "public_key": creds["peer_public_key"],
-                "allowed_ips": ["0.0.0.0/0", "::/0"],
-                "reserved": list(creds.get("reserved") or []),
-                "persistent_keepalive_interval": 25,
-            }],
-        }
+        if creds.get("conf"):
+            # профиль AmneziaVPN / WireGuard (.conf)
+            endpoint = build_wg_endpoint_from_conf(creds["conf"])
+        else:
+            endpoint = {
+                "type": "wireguard", "tag": "warp", "mtu": 1280,
+                "address": [str(creds.get("ipv4") or "172.16.0.2") + "/32"],
+                "private_key": creds["private_key"],
+                "peers": [{
+                    "address": creds.get("endpoint_ip") or FALLBACK_ENDPOINT_IP,
+                    "port": int(creds.get("endpoint_port") or FALLBACK_ENDPOINT_PORT),
+                    "public_key": creds["peer_public_key"],
+                    "allowed_ips": ["0.0.0.0/0", "::/0"],
+                    "reserved": list(creds.get("reserved") or []),
+                    "persistent_keepalive_interval": 25,
+                }],
+            }
         return {
             "log": {"level": "info", "timestamp": True, "output": "singbox.log"},
             "dns": {
@@ -579,13 +871,28 @@ class WarpManager:
                         self.log_cb("info", "WARP: официальный клиент отключён перед запуском split tunneling")
                 except Exception:
                     pass
-            try:
-                creds = self._ensure_creds()
-            except Exception as e:  # noqa: BLE001
-                self.error = f"Не удалось зарегистрировать WARP: {e}"
-                self.log_cb("err", "WARP split: " + self.error)
-                return False, self.error
-            cfg = self.build_singbox_config(creds, apps, mode)
+            provider = self.cfg.get("provider") or "warp"
+            if provider == "amnezia":
+                prof = self.amnezia_active()
+                if prof is None:
+                    self.error = "Не загружен .conf Amnezia/WireGuard — загрузите файл и выберите профиль"
+                    self.log_cb("err", "WARP split: " + self.error)
+                    return False, self.error
+                try:
+                    build_wg_endpoint_from_conf(prof["conf"])
+                except Exception as e:  # noqa: BLE001
+                    self.error = f"Некорректный .conf Amnezia/WireGuard: {e}"
+                    self.log_cb("err", "WARP split: " + self.error)
+                    return False, self.error
+                source = prof
+            else:
+                try:
+                    source = self._ensure_creds()
+                except Exception as e:  # noqa: BLE001
+                    self.error = f"Не удалось зарегистрировать WARP: {e}"
+                    self.log_cb("err", "WARP split: " + self.error)
+                    return False, self.error
+            cfg = self.build_singbox_config(source, apps, mode)
             self.sb_config_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
             try:
                 self.log_path.write_bytes(b"")
@@ -644,6 +951,107 @@ class WarpManager:
                 pass
             self.log_cb("info", "WARP split tunneling остановлен")
         return True, ""
+
+    def check_endpoint(self, kind: str = "warp", pid: str | None = None):
+        """Проверка работоспособности конфига: поднимает sing-box с SOCKS-входом и делает HTTPS-запрос через туннель."""
+        kind = "amnezia" if kind == "amnezia" else "warp"
+        if self.simulate:
+            if kind == "amnezia":
+                with self.lock:
+                    prof = next((p for p in (self.amnezia.get("profiles") or [])
+                                 if p.get("id") == (pid or self.amnezia.get("active"))), None)
+                if prof is None:
+                    return False, "Конфиг не выбран"
+            return True, "Проверка (симуляция): соединение работает, задержка 120 мс"
+        if kind == "amnezia":
+            with self.lock:
+                prof = next((p for p in (self.amnezia.get("profiles") or [])
+                             if p.get("id") == (pid or self.amnezia.get("active"))), None)
+            if prof is None:
+                return False, "Конфиг не найден"
+            try:
+                build_wg_endpoint_from_conf(prof["conf"])
+            except Exception as e:  # noqa: BLE001
+                return False, f"Некорректный .conf: {e}"
+            source = prof
+        else:
+            try:
+                source = self._ensure_creds()
+            except Exception as e:  # noqa: BLE001
+                return False, f"Не удалось получить конфигурацию WARP: {e}"
+        exe, err = self._ensure_runtime()
+        if exe is None:
+            return False, err
+        try:
+            s = socket.socket()
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+            s.close()
+        except Exception as e:  # noqa: BLE001
+            return False, f"Нет свободного локального порта: {e}"
+        try:
+            cfg = self.build_singbox_config(source, [], "exclude", tun=False, socks_port=port)
+        except Exception as e:  # noqa: BLE001
+            return False, f"Ошибка сборки тестового конфига: {e}"
+        cfg["log"] = {"level": "warn", "timestamp": False}
+        chk_cfg = self.work_dir / "check.json"
+        chk_log = self.work_dir / "check.log"
+        self.work_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            chk_cfg.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+            chk_log.write_bytes(b"")
+        except Exception:
+            pass
+        logf = subprocess.DEVNULL
+        proc = None
+        try:
+            try:
+                logf = open(chk_log, "wb")
+            except Exception:
+                logf = subprocess.DEVNULL
+            proc = subprocess.Popen([str(exe), "run", "-c", str(chk_cfg)], cwd=str(exe.parent),
+                                    stdout=logf, stderr=subprocess.STDOUT, creationflags=_CREATE_NO_WINDOW)
+            deadline = time.time() + 8.0
+            ready = False
+            while time.time() < deadline:
+                if proc.poll() is not None:
+                    break
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.3):
+                        ready = True
+                        break
+                except Exception:
+                    time.sleep(0.15)
+            if not ready:
+                tail = ""
+                try:
+                    tail = " | ".join(ln.strip() for ln in chk_log.read_text(encoding="utf-8", errors="replace").splitlines()[-2:])
+                except Exception:
+                    pass
+                return False, "sing-box не запустился" + (f": {tail[:200]}" if tail else f" (код {proc.returncode})")
+            return _socks5_https_trace(port, timeout=9.0)
+        except Exception as e:  # noqa: BLE001
+            return False, f"Ошибка проверки: {e}"
+        finally:
+            try:
+                if proc is not None and proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=3)
+                    except Exception:
+                        proc.kill()
+            except Exception:
+                pass
+            try:
+                if logf is not subprocess.DEVNULL:
+                    logf.close()
+            except Exception:
+                pass
+            for f in (chk_cfg,):
+                try:
+                    f.unlink()
+                except Exception:
+                    pass
 
     def ensure_started(self):
         if not self.cfg.get("auto_start"):
@@ -719,7 +1127,10 @@ class WarpManager:
         now = time.time()
         return {
             "official": dict(st),
-            "config": {"apps": apps, "mode": cfg.get("mode") or "include", "auto_start": bool(cfg.get("auto_start"))},
+            "config": {"apps": apps, "mode": cfg.get("mode") or "include",
+                       "auto_start": bool(cfg.get("auto_start")),
+                       "provider": cfg.get("provider") or "warp"},
+            "amnezia": self._amnezia_snapshot(),
             "split": {
                 "running": bool(running),
                 "started_at": started,
@@ -738,5 +1149,16 @@ class WarpManager:
             },
             "log_tail": self.log_tail(50),
             "work_dir": str(self.work_dir),
-            "creds_present": self.creds_path.is_file(),
+            "creds_present": bool(self.creds_path.is_file() or (self.amnezia.get("profiles"))),
         }
+
+    def _amnezia_snapshot(self) -> dict:
+        with self.lock:
+            aid = self.amnezia.get("active") or ""
+            profs = []
+            for p in self.amnezia.get("profiles") or []:
+                profs.append({"id": p.get("id"), "name": p.get("name") or "config.conf",
+                              "endpoint": p.get("endpoint") or "", "addresses": p.get("addresses") or [],
+                              "awg": bool(p.get("awg")), "warning": p.get("warning") or "",
+                              "added_at": p.get("added_at"), "active": p.get("id") == aid})
+        return {"profiles": profs, "active": aid}

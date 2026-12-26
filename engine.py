@@ -28,7 +28,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -157,6 +157,9 @@ FULL_PROBES = [
     _tcp("x", "X (Twitter)", "https://x.com/", "blocked", False, 0.7),
     _tcp("wikipedia", "Wikipedia", "https://www.wikipedia.org/", "blocked", False, 0.7),
     _tcp("rutracker", "RuTracker", "https://rutracker.org/", "blocked", False, 0.7),
+    _tcp("wot_site", "Мир танков (сайт)", "https://worldoftanks.ru/", "blocked", True, 0.9),
+    _tcp("wot_tanki", "Мир танков (Lesta/tanki.su)", "https://tanki.su/", "blocked", False, 0.8),
+    _tcp("wot_lesta", "Мир танков (Lesta.ru)", "https://lesta.ru/", "blocked", False, 0.6),
     _tcp("github", "GitHub", "https://github.com/", "normal", True, 0.8),
     _tcp("yandex", "Яндекс", "https://ya.ru/", "normal", True, 0.8),
     _tcp("vk", "VK", "https://vk.com/", "normal", True, 0.8),
@@ -167,7 +170,7 @@ FULL_PROBES = [
 ]
 
 QUICK_IDS = {"youtube", "ytimg", "discord", "roblox", "roblox_assets", "rbx_cf",
-             "rbx_akamai", "github", "yandex", "vk", "stun_cf", "stun_sipnet"}
+             "rbx_akamai", "wot_site", "wot_tanki", "github", "yandex", "vk", "stun_cf", "stun_sipnet"}
 QUICK_PROBES = [p for p in FULL_PROBES if p["id"] in QUICK_IDS]
 
 
@@ -786,6 +789,57 @@ def _flowseal2_name(bat: Path) -> str | None:
     return (m.group(1) or "general").strip()
 
 
+def _community_sim_quality(name: str) -> float:
+    """Детерминированная «качество» для симуляции (0.60–0.89), чтобы сообщество не всегда выигрывало."""
+    s = sum((i + 1) * ord(ch) for i, ch in enumerate(str(name).lower()))
+    return round(0.60 + (s % 30) / 100.0, 2)
+
+
+_voice_cache = {"t": 0.0, "active": False, "info": ""}
+_VOICE_UDP_RANGES = ((19294, 19344), (50000, 50100))
+_DISCORD_NAMES = ("discord.exe", "discordptb.exe", "discordcanary.exe")
+
+
+def detect_voice_call(max_age: float = 3.0) -> tuple:
+    """Эвристика активного голосового звонка Discord (UDP к портам голосового диапазона
+    или любой UDP-сокет процесса Discord). Результат кэшируется на несколько секунд."""
+    now = time.time()
+    if now - _voice_cache["t"] < max_age:
+        return _voice_cache["active"], _voice_cache["info"]
+    active, info = False, ""
+    if psutil is not None:
+        try:
+            discord_pids = set()
+            for p in psutil.process_iter(["name"]):
+                try:
+                    if (p.info.get("name") or "").lower() in _DISCORD_NAMES:
+                        discord_pids.add(p.pid)
+                except Exception:
+                    continue
+            for c in psutil.net_connections(kind="udp"):
+                try:
+                    r = c.raddr
+                    if not r:
+                        continue
+                    port = getattr(r, "port", None)
+                    if port is None and isinstance(r, (tuple, list)) and len(r) >= 2:
+                        port = r[1]
+                    if not port:
+                        continue
+                    if c.pid in discord_pids and port != 53:
+                        active, info = True, f"UDP :{port} (Discord)"
+                        break
+                    if any(lo <= port <= hi for lo, hi in _VOICE_UDP_RANGES):
+                        active, info = True, f"UDP :{port}"
+                        break
+                except Exception:
+                    continue
+        except Exception:
+            pass
+    _voice_cache.update({"t": now, "active": active, "info": info})
+    return active, info
+
+
 class Engine:
     def __init__(self, zapret_dir: Path = DEFAULT_ZAPRET_DIR, simulate: bool = False):
         self.zapret_dir = Path(zapret_dir)
@@ -926,11 +980,25 @@ class Engine:
                 display = f"Flowseal · {base} (1.10.3)"
                 add(f, "flowseal", group=3, prio=4, order=order, display=display,
                     sim_quality=FLOWSEAL_SIM_QUALITY.get(short, 0.65), cid_prefix="flowseal_")
+            # 4b) пресеты сообщества/с форума (Preset X, Universal V5, Default v*, Gaming, Ростелеком,
+            #     Flowseal 2.47/1.9.x и др.) — все прочие файлы из winws2_builtin
+            order = 0
+            for f in sorted(builtin.glob("*.txt")):
+                if f.name.startswith("ALL TCP"):
+                    continue
+                _pn, desc = self._preset_head(f)
+                if _FLOWSEAL_DESC_RE.match(desc) and "1.10.3" in f.name:
+                    continue  # уже добавлен как Flowseal 1.10.3
+                base = re.sub(r"\s*\(game filter\)\s*$", "", f.stem, flags=re.I).strip() or f.stem
+                add(f, "community", group=4, prio=4, order=order, display=f"Сообщество · {base}",
+                    sim_quality=_community_sim_quality(base), cid_prefix="community_")
+                order += 1
             # 5) универсальные встроенные ALL TCP & UDP *
             for f in sorted(builtin.glob("ALL TCP*.txt")):
-                add(f, "builtin", group=4, prio=5)
-        # свои — в начало (v3-hybrid первым), затем ваши, Flowseal 2.0.0, Flowseal 1.10.3, встроенные
-        out.sort(key=lambda c: (c.get("group", 4), c.get("prio", 5), c.get("order", 0), c["name"].lower()))
+                add(f, "builtin", group=5, prio=5)
+        # свои — в начало (v3-hybrid первым), затем ваши, Flowseal 2.0.0, Flowseal 1.10.3,
+        # пресеты сообщества, встроенные
+        out.sort(key=lambda c: (c.get("group", 5), c.get("prio", 5), c.get("order", 0), c["name"].lower()))
         return out
 
     def _cand(self, cid):
@@ -946,10 +1014,10 @@ class Engine:
                      "zapret_dir": str(self.zapret_dir), "simulate": self.simulate, "frozen": FROZEN},
             "status": {"admin": self.admin, "can_control": self.allow_control,
                        "official_gui_running": False, "winws2_running": False,
-                       "winws2_pid": None, "active_id": None, "mode": "idle"},
+                       "winws2_pid": None, "active_id": None, "mode": "idle", "engine_off": False},
             "settings": {"monitor_enabled": True, "monitor_interval": 45,
                          "auto_retune": True, "auto_apply_on_start": True,
-                         "engine_mode": "winws2"},
+                         "engine_mode": "winws2", "voice_guard": True},
             "candidates": [{"id": c["id"], "name": c["display_name"] if "display_name" in c else c["name"],
                             "preset": str(Path(c["preset"]).name) if c["preset"] else c["name"],
                             "source": c["source"]} for c in self.candidates],
@@ -1077,6 +1145,21 @@ class Engine:
         except Exception:
             repo = ""
         snap["update"] = {"current": APP_VERSION, "repo": repo, "last": self.last_update}
+        # защита звонков Discord: активен ли звонок сейчас
+        try:
+            vg_enabled = bool(self.state["settings"].get("voice_guard", True))
+            if self.simulate:
+                vg_active = bool(self.state["settings"].get("_sim_voice_call"))
+                vg_reason = "звонок Discord (симуляция)" if vg_active else ""
+            elif vg_enabled:
+                vg_active, _vi = detect_voice_call(max_age=2.0)
+                vg_reason = ("звонок Discord" + (f" ({_vi})" if _vi else "")) if vg_active else ""
+            else:
+                vg_active, vg_reason = False, ""
+            snap["voice_guard"] = {"enabled": vg_enabled, "active": bool(vg_enabled and vg_active),
+                                   "reason": vg_reason if vg_enabled else ""}
+        except Exception:
+            snap["voice_guard"] = {"enabled": True, "active": False, "reason": ""}
         # per-host оркестратор: правила для хостов + статус текущего подбора
         base_cand = self._orch_base_cand()
         base_fam = self._orch_family(base_cand) if base_cand else None
@@ -1235,6 +1318,13 @@ class Engine:
                 return False, "Идёт подбор для хоста — дождитесь завершения"
             if not self.candidates:
                 return False, "Нет доступных пресетов-кандидатов"
+            if reason == "auto":
+                blocked, vreason = self.voice_guard_active()
+                if blocked:
+                    self.state["monitor"]["next_check"] = time.time() + 20.0
+                    self._voice_deferred_log(reason=vreason)
+                    return False, "отложено: активен звонок Discord"
+            self.state["status"]["engine_off"] = False
             self._cancel_tuning.clear()
             self.state["tuning"] = {
                 "running": True, "reason": reason, "started_at": time.time(),
@@ -1518,6 +1608,72 @@ class Engine:
         self.last_update = res
         self.add_log("info", "Обновления: " + str(res.get("message") or ""))
         return res
+
+    # ---------- защита активных звонков (Discord) и ручной пуск/стоп движка ----------
+    def voice_guard_active(self):
+        """(активен ли звонок, причина). При включённой защите авто-перезапуски движка откладываются."""
+        with self.lock:
+            enabled = bool(self.state["settings"].get("voice_guard", True))
+        if not enabled:
+            return False, ""
+        if self.simulate:
+            if self.state["settings"].get("_sim_voice_call"):
+                return True, "звонок Discord (симуляция)"
+            return False, ""
+        active, info = detect_voice_call()
+        if not active:
+            return False, ""
+        return True, ("звонок Discord" + (f" ({info})" if info else ""))
+
+    def _voice_deferred_log(self, reason: str = ""):
+        now = time.time()
+        with self.lock:
+            last = float(self.state["monitor"].get("voice_defer_log_at") or 0)
+            if now - last < 60.0:
+                return
+            self.state["monitor"]["voice_defer_log_at"] = now
+        self.add_log("info", f"Обнаружен {reason or 'звонок Discord'} — автоматический перезапуск движка "
+                             f"отложен до конца звонка (ручные действия доступны)")
+
+    def start_engine(self):
+        """Кнопка «Запустить движок»: применить активную (или v3_hybrid) стратегию и включить winws2."""
+        with self.lock:
+            if not self.allow_control:
+                return False, "Нужны права администратора"
+            if self.state["tuning"]["running"]:
+                return False, "Идёт автоподбор — дождитесь завершения"
+            if self._host_running:
+                return False, "Идёт подбор для хоста — дождитесь завершения"
+            cid = self.state["status"].get("active_id") or self._default_start_candidate()
+            cand = self._cand(cid) if cid else None
+        if not cand:
+            return False, "Нет доступной стратегии для запуска"
+        ok, err = self.apply_candidate(cid, reason="manual")
+        if ok:
+            self.add_log("ok", f"Движок запущен: «{cand['name']}»")
+        return ok, err
+
+    def stop_engine(self):
+        """Кнопка «Остановить движок»: остановить winws2 и поставить фоновые перепроверки на паузу."""
+        with self.lock:
+            if not self.allow_control:
+                return False, "Нужны права администратора"
+            if self.state["tuning"]["running"]:
+                return False, "Идёт автоподбор — сначала остановите подбор"
+            if self._host_running:
+                return False, "Идёт подбор для хоста — дождитесь завершения"
+        try:
+            self.winws.stop_ours()
+        except Exception:
+            pass
+        with self.lock:
+            self.state["status"]["engine_off"] = True
+            self.state["status"]["mode"] = "stopped"
+            self.state["monitor"]["next_check"] = time.time() + 10 ** 8
+        self._orch_journal("engine_stop")
+        self.add_log("warn", "Движок остановлен вручную: winws2 остановлен, фоновый мониторинг на паузе")
+        self._persist()
+        return True, ""
 
     # ---------- per-host оркестратор ----------
     def _load_orch_hosts(self):
@@ -1894,6 +2050,18 @@ class Engine:
                 self._save_orch_hosts()
             if not broken or not settings.get("auto_retune", True):
                 return
+            # защита звонков: не перезапускаем winws2 для переподбора правила, пока идёт звонок Discord
+            blocked, vreason = self.voice_guard_active()
+            if blocked:
+                with self.lock:
+                    for host, _port in broken:
+                        cur = self.orch_hosts.get(host)
+                        if cur is not None:
+                            cur["cooldown_until"] = time.time() + 30
+                self._save_orch_hosts()
+                self._orch_journal("voice_defer", host=broken[0][0], reason=vreason[:120])
+                self._voice_deferred_log(reason=vreason)
+                return
             for host, port in broken:
                 if self._host_running or self._cancel_tuning.is_set() or self._stop.is_set():
                     return
@@ -1961,6 +2129,7 @@ class Engine:
                         break
         with self.lock:
             self.state["status"]["active_id"] = cid
+            self.state["status"]["engine_off"] = False
             self.state["status"]["mode"] = "monitoring" if self.state["settings"]["monitor_enabled"] else "idle"
             self.state["monitor"]["consecutive_bad"] = 0
             self.state["monitor"]["degraded_reason"] = ""
@@ -2047,6 +2216,7 @@ class Engine:
             mode = self.state["status"]["mode"]
             next_check = self.state["monitor"].get("next_check") or 0
             diag_running = self.state["diagnostics"]["running"]
+            engine_off = bool(self.state["status"].get("engine_off"))
         now = time.time()
         if (self.allow_control and not self.simulate and not tuning_running
                 and now >= self._tg_retry_at):
@@ -2061,6 +2231,8 @@ class Engine:
                 pass
         if getattr(self, "_host_running", False):
             return  # идёт подбор для хоста — не мешаем (он сам перезапустит winws2)
+        if engine_off:
+            return  # движок остановлен вручную — никаких проверок и перезапусков, пока не включат обратно
         if (self.allow_control and not tuning_running and settings.get("monitor_enabled")
                 and self.orch_hosts and now >= float(self.state["monitor"].get("host_next") or 0)):
             with self.lock:
@@ -2164,6 +2336,15 @@ class Engine:
                     self._persist()
                     return
             if consecutive >= 2 and settings.get("auto_retune", True) and not self._cancel_tuning.is_set():
+                # Защита звонков: пока идёт голосовой звонок Discord, не перезапускаем winws2 автоматически
+                blocked, vreason = self.voice_guard_active()
+                if blocked:
+                    with self.lock:
+                        self.state["monitor"]["next_check"] = time.time() + 20.0
+                        self._orch_journal("voice_defer", reason=vreason[:120])
+                    self._voice_deferred_log(reason=vreason)
+                    self._persist()
+                    return
                 if orch_mode:
                     if self._orch_try_switch(bad_reasons):
                         self._persist()
@@ -2200,6 +2381,8 @@ class Engine:
                     self.state["monitor"]["next_check"] = time.time() + 1.0
             if "auto_apply_on_start" in patch:
                 s["auto_apply_on_start"] = bool(patch["auto_apply_on_start"])
+            if "voice_guard" in patch:
+                s["voice_guard"] = bool(patch["voice_guard"])
             new_mode = patch.get("engine_mode")
         if new_mode in ("winws2", "orchestrator"):
             ok, err = self.set_engine_mode(new_mode)

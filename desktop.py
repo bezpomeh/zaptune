@@ -10,7 +10,7 @@ from __future__ import annotations
 
 
 class DesktopApp:
-    def __init__(self, url: str, title: str = "ZapTune — универсальный автоподбор стратегий",
+    def __init__(self, url: str, title: str = "ZapTune",
                  width: int = 1400, height: int = 900, can_hide=None, log_cb=None):
         self.url = url
         self.title = title

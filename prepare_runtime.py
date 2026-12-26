@@ -33,6 +33,46 @@ DEFAULT_SRC = Path(r"C:\Zapret\Dev")
 EXE_FILES = ["winws2.exe", "winws.exe", "WinDivert.dll", "Monkey64.sys",
              "dnscrypt-proxy.exe", "dnscrypt-proxy.LICENSE.txt"]
 
+# Пресеты сообщества/с форума (из библиотеки пресетов официального ZapretGUI) + свежие Flowseal 2.47/1.9.x.
+# Добавляются в кандидаты ZapTune как источник «Сообщество».
+COMMUNITY_PRESETS = [
+    "Preset X (game filter).txt",
+    "Preset X v2 (game filter).txt",
+    "Preset X v3 (game filter).txt",
+    "Preset XY (game filter).txt",
+    "Ultimate Main Riot + Valorant (game filter).txt",
+    "Universal V5.txt",
+    "Ростелеком.txt",
+    "special for loop-uh.txt",
+    "TESTERSKIY BY SSB.txt",
+    "Gaming (game filter).txt",
+    "Dead by Daylight (game filter).txt",
+    "Dead by Daylight v2 (game filter).txt",
+    "Default (game filter).txt",
+    "Default v1 (game filter).txt",
+    "Default v3 (game filter).txt",
+    "Default + YouTube no QUIC + wssize (game filter).txt",
+    "Default + YouTube no QUIC + wssize_fixer (game filter).txt",
+    "Default + YouTube no QUIC + wssize_ramp (game filter).txt",
+    "Default multisplit_sni (game filter).txt",
+    "Default multisplit_stun (game filter).txt",
+    "complex multidisorder (game filter).txt",
+    "Send + Syndata (game filter).txt",
+    "Syndata + MultiDisorder legacy (game filter).txt",
+    "Syndata + MultiDisorder legacy WoW (game filter).txt",
+    "slow disorder.txt",
+    "slow split.txt",
+    "tls records.txt",
+    "fake close.txt",
+    "protocol mask (stun).txt",
+    "general ALT (game filter).txt",
+    "general ALT2 + syndata.txt",
+    "general ALT3 (game filter).txt",
+    "general FAKE TLS AUTO 1.9.9 (game filter).txt",
+    "general SIMPLE FAKE ALT2 (game filter).txt",
+    "general ALT10 (game filter).txt",
+]
+
 NOTICE = """ZapTune runtime (собственная копия открытых компонентов)
 =========================================================
 Собрано из открытых исходников; ZapTune не требует установленного Zapret GUI.
@@ -81,6 +121,12 @@ def build(src: Path) -> int:
         for pat in ("ALL TCP*.txt", "general*1.10.3*.txt"):
             for f in b_src.glob(pat):
                 shutil.copy2(f, b_dst / f.name)
+        for name in COMMUNITY_PRESETS:
+            f = b_src / name
+            if f.is_file():
+                shutil.copy2(f, b_dst / f.name)
+            else:
+                missing.append("community: " + name)
     else:
         missing.append("presets/winws2_builtin/")
     u_src = src / "presets" / "winws2"

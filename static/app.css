@@ -511,6 +511,67 @@ svg { display: block; }
 .toast.err { border-color: rgba(251, 113, 133, 0.5); color: #fecdd3; }
 .toast.ok { border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; }
 
+/* ============================== КОМПАКТНЫЙ ИНТЕРФЕЙС ============================== */
+.sidebar { width: 200px; flex: 0 0 200px; padding: 16px 10px 12px; }
+.brand { padding: 0 6px 14px; gap: 9px; }
+.brand-name { font-size: 16px; }
+.brand-sub { font-size: 10px; }
+.nav { gap: 2px; }
+.nav-item { padding: 8px 10px; font-size: 13.5px; gap: 9px; border-radius: 9px; }
+.sidebar-foot { padding: 0 4px; gap: 6px; }
+.topbar { padding: 12px 18px 8px; }
+.topbar-title h1 { font-size: 19px; }
+.page-sub { font-size: 12px; margin-top: 1px; }
+.topbar-right { gap: 8px; }
+.page { padding: 4px 18px 20px; gap: 10px; }
+.card { border-radius: 13px; }
+.card.pad { padding: 12px 14px; }
+.card-head { margin-bottom: 8px; gap: 10px; }
+.card-head h3 { font-size: 15px; }
+.card-sub { font-size: 11.5px; margin-top: 1px; }
+.hero { padding: 16px 20px; gap: 16px; }
+.hero-name { font-size: 24px; margin: 3px 0; }
+.hero-desc { font-size: 12.5px; }
+.hero-actions { margin-top: 10px; gap: 8px; }
+.ring-wrap { width: 128px; height: 128px; }
+.ring-wrap svg.ring { width: 128px; height: 128px; }
+.ring-score { font-size: 30px; }
+.metrics { gap: 10px; }
+.metric { padding: 11px 13px 10px; }
+.metric-val { font-size: 21px; margin: 5px 0; }
+.metric-sub { margin-top: 5px; font-size: 11.5px; }
+.grid-2 { gap: 10px; }
+.btn { padding: 7px 13px; border-radius: 9px; font-size: 13px; }
+.btn.small { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+.btn.tiny { padding: 3px 8px; font-size: 11.5px; border-radius: 7px; }
+.engine-btn { min-width: 134px; }
+.table td { padding: 7px 8px; }
+.table th { padding: 7px 8px; font-size: 12px; }
+.table.compact td { padding: 6px 8px; font-size: 12.5px; }
+.probe { padding: 6px 4px; gap: 8px; }
+.log { max-height: 260px; }
+.form-grid { gap: 10px 12px; }
+.field label { margin-bottom: 4px; font-size: 11.5px; }
+.field .text-input, .text-input { padding: 6px 9px; font-size: 13px; }
+.field select { padding: 6px 9px; }
+.mon-grid { gap: 10px; }
+.mon-actions { margin-top: 10px; gap: 8px; }
+.mon-status { margin-top: 10px; }
+.field-val { font-size: 14px; padding: 4px 0; }
+.kv > div { padding: 6px 2px; font-size: 12.5px; }
+.cand-apply-row { padding: 6px 4px; gap: 9px; }
+.code-box { max-height: 170px; padding: 8px 10px; font-size: 11px; }
+.dns-addr { margin-top: 8px; padding: 7px 10px; }
+.warp-placeholder { margin-top: 8px; }
+.warp-row { padding: 7px 0; }
+.status-line { padding: 8px 10px; font-size: 12.5px; border-radius: 9px; }
+.orch-pool { margin-top: 8px; gap: 6px; }
+.orch-item { padding: 4px 8px; font-size: 12px; }
+.toast { right: 14px; bottom: 14px; padding: 9px 12px; font-size: 12.5px; max-width: 360px; }
+@media (max-width: 1180px) {
+  .form-grid, .mon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* ============================== RESPONSIVE ============================== */
 @media (max-width: 1180px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

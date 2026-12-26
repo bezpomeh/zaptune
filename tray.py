@@ -57,6 +57,28 @@ class TrayManager:
         except Exception:
             return "Автоподбор"
 
+    def _engine_running(self) -> bool:
+        try:
+            eng = self.engine
+            if eng.state["status"].get("engine_off"):
+                return False
+            return bool(eng.winws.is_running())
+        except Exception:
+            return False
+
+    def _engine_text(self, item=None) -> str:
+        return "Остановить движок" if self._engine_running() else "Запустить движок"
+
+    def _on_engine(self, icon, item):
+        try:
+            eng = self.engine
+            if self._engine_running():
+                eng.stop_engine()
+            else:
+                eng.start_engine()
+        except Exception:
+            pass
+
     def _on_open(self, icon, item):
         try:
             self.open_window_fn()
@@ -117,11 +139,12 @@ class TrayManager:
                 pystray.MenuItem(self._status_text, None, enabled=False),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(self._tuning_text, self._on_tune),
+                pystray.MenuItem(self._engine_text, self._on_engine),
                 pystray.MenuItem("Автозагрузка при входе в Windows", self._on_autostart, checked=self._autostart_checked),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Выход", self._on_exit),
             )
-            self.icon = pystray.Icon("ZapTune", img, "ZapTune — универсальный автоподбор стратегий", menu)
+            self.icon = pystray.Icon("ZapTune", img, "ZapTune", menu)
             self._thread = threading.Thread(target=self._run, name="zaptune-tray", daemon=True)
             self._thread.start()
             self.available = True

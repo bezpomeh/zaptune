@@ -247,7 +247,7 @@ def do_install(target: Path, opts: dict, log) -> tuple:
         if opts.get("desktop", True):
             try:
                 desk = desktop_dir()
-                if _make_shortcut(desk / f"{APP_NAME}.lnk", exe, "", target, icon, "ZapTune — универсальный автоподбор стратегий zapret"):
+                if _make_shortcut(desk / f"{APP_NAME}.lnk", exe, "", target, icon, "ZapTune"):
                     log("Создан ярлык на рабочем столе")
                 else:
                     warnings.append("не удалось создать ярлык на рабочем столе")
@@ -256,7 +256,7 @@ def do_install(target: Path, opts: dict, log) -> tuple:
         if opts.get("startmenu", True):
             try:
                 sm = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / APP_NAME
-                ok1 = _make_shortcut(sm / f"{APP_NAME}.lnk", exe, "", target, icon, "ZapTune — универсальный автоподбор стратегий zapret")
+                ok1 = _make_shortcut(sm / f"{APP_NAME}.lnk", exe, "", target, icon, "ZapTune")
                 _make_shortcut(sm / "Удалить ZapTune.lnk", target / "Uninstall.exe", "", target, icon, "Удалить ZapTune")
                 if ok1:
                     log("Созданы ярлыки в меню «Пуск»")

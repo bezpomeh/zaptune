@@ -52,6 +52,9 @@
     allCandsSig: "",
     orchHostsSig: "",
     orchHostBusy: false,
+    amneziaBusy: false,
+    amneziaSig: "",
+    engineBusy: false,
     prev: { tuning: false, wasRunning: false, seenReady: false },
   };
   if (!PAGES[ui.page]) ui.page = "overview";
@@ -80,6 +83,14 @@
       toast("Нет связи с ZapTune: " + e, "err");
       return { ok: false, error: String(e) };
     }
+  }
+
+  function voiceConfirm() {
+    const vg = ui.snap && ui.snap.voice_guard;
+    if (vg && vg.enabled !== false && vg.active) {
+      return confirm("Сейчас активен звонок Discord. Перезапуск движка может на пару секунд прервать звук. Продолжить?");
+    }
+    return true;
   }
 
   function scoreColor(v) {
@@ -130,11 +141,22 @@
     const text = $("status-text");
     let cls = "", label = "";
     if (s.tuning.running) { cls = "busy"; label = "Автоподбор стратегий…"; }
+    else if (st.engine_off) { cls = "bad"; label = "Движок остановлен"; }
     else if (st.winws2_running) { cls = "ok"; label = `winws2 активен${st.winws2_pid ? " · PID " + st.winws2_pid : ""}`; }
     else if (!st.can_control) { cls = "warn"; label = "Только диагностика"; }
     else { cls = "bad"; label = "winws2 остановлен"; }
     chip.className = "status-chip " + cls;
     text.textContent = label;
+
+    // одна кнопка на запуск и остановку движка
+    const eb = $("btn-engine");
+    const engineOff = !!st.engine_off || !st.winws2_running;
+    eb.disabled = !st.can_control || !!s.tuning.running || !!ui.engineBusy;
+    eb.classList.toggle("danger-ghost", !engineOff);
+    eb.classList.toggle("primary", engineOff);
+    $("btn-engine-text").textContent = ui.engineBusy ? "…" : (engineOff ? "Запустить движок" : "Остановить движок");
+    eb.title = !st.can_control ? "Нужны права администратора" : (s.tuning.running ? "Идёт автоподбор — дождитесь завершения" :
+      (engineOff ? "Применить активную стратегию и запустить winws2" : "Остановить winws2 и поставить фоновые проверки на паузу"));
 
     const pill = $("admin-pill");
     if (s.meta.simulate) {
@@ -201,6 +223,7 @@
     } else {
       desc = "Стратегия ещё не выбрана. Запустите автоподбор — ZapTune проверит все стратегии на реальном трафике и выберет лучшую.";
     }
+    if (st.engine_off && !tun.running) desc = "Движок остановлен вручную: winws2 не запущен, фоновые проверки на паузе. Нажмите «Запустить движок» вверху, чтобы включить обход снова.";
     $("ov-mode-desc").textContent = desc;
 
     const chips = [];
@@ -215,9 +238,11 @@
       else chips.push(`<span class="chip"><i class="dot"></i>Мониторинг выключен</span>`);
       if (s.settings.auto_retune) chips.push(`<span class="chip accent"><i class="dot"></i>Автопереподбор</span>`);
     }
+    if (st.engine_off) chips.push(`<span class="chip bad"><i class="dot"></i>Движок остановлен</span>`);
     if (s.settings.engine_mode === "orchestrator") chips.push(`<span class="chip accent"><i class="dot"></i>Движок: Оркестратор</span>`);
     if (s.tgproxy && s.tgproxy.running) chips.push(`<span class="chip"><i class="dot"></i>Telegram-прокси</span>`);
-    if (s.warp && s.warp.split && s.warp.split.running) chips.push(`<span class="chip"><i class="dot"></i>WARP split</span>`);
+    if (s.warp && s.warp.split && s.warp.split.running) chips.push(`<span class="chip"><i class="dot"></i>${(s.warp.config && s.warp.config.provider === "amnezia") ? "Amnezia split" : "WARP split"}</span>`);
+    if (s.voice_guard && s.voice_guard.enabled !== false && s.voice_guard.active) chips.push(`<span class="chip warn"><i class="dot"></i>Звонок Discord — автопереподбор отложен</span>`);
     if (mon.degraded_reason) chips.push(`<span class="chip bad"><i class="dot"></i>Деградация: ${esc(mon.degraded_reason)}</span>`);
     $("ov-chips").innerHTML = chips.join("");
 
@@ -398,7 +423,7 @@
       const errLine = r.status === "invalid" && r.error ? `<div class="err-txt">${esc(String(r.error).slice(0, 120))}</div>` : "";
       return `<tr class="${trCls}">
         <td class="num">${rankCell}</td>
-        <td><div class="cand-name">${esc(r.name)}${r.source === "custom" || r.source === "user" ? `<span class="tag accent">своя</span>` : r.source === "flowseal" ? `<span class="tag accent">Flowseal 1.10.3</span>` : r.source === "flowseal2" ? `<span class="tag accent">Flowseal 2.0.0</span>` : ""}</div><div class="cand-preset">${esc(r.preset || "")}</div>${errLine}</td>
+        <td><div class="cand-name">${esc(r.name)}${r.source === "custom" || r.source === "user" ? `<span class="tag accent">своя</span>` : r.source === "flowseal" ? `<span class="tag accent">Flowseal 1.10.3</span>` : r.source === "flowseal2" ? `<span class="tag accent">Flowseal 2.0.0</span>` : r.source === "community" ? `<span class="tag accent">Сообщество</span>` : ""}</div><div class="cand-preset">${esc(r.preset || "")}</div>${errLine}</td>
         <td>${scoreCell}</td>
         <td>${health}</td>
         <td>${ttfb}</td>
@@ -415,6 +440,7 @@
     if (source === "user") return `<span class="tag accent">своя · zapret</span>`;
     if (source === "flowseal") return `<span class="tag accent">Flowseal 1.10.3</span>`;
     if (source === "flowseal2") return `<span class="tag accent">Flowseal 2.0.0</span>`;
+    if (source === "community") return `<span class="tag accent">Сообщество</span>`;
     return `<span class="tag">встроенная</span>`;
   }
 
@@ -471,7 +497,8 @@
     }
 
     const now = s.now || Date.now() / 1000;
-    if (!set.monitor_enabled) $("mon-next").textContent = "выключен";
+    if (s.status.engine_off) $("mon-next").textContent = "движок остановлен";
+    else if (!set.monitor_enabled) $("mon-next").textContent = "выключен";
     else if (s.tuning.running) $("mon-next").textContent = "после подбора";
     else if (!s.status.active_id) $("mon-next").textContent = "нет стратегии";
     else if (mon.next_check && mon.next_check > now) $("mon-next").textContent = `через ${Math.ceil(mon.next_check - now)} с`;
@@ -503,6 +530,23 @@
     const cd = $("mon-cooldown");
     if (mon.cooldown_until && mon.cooldown_until > now) cd.textContent = `Повторный автопереподбор возможен через ${Math.ceil(mon.cooldown_until - now)} с`;
     else cd.textContent = s.settings.auto_retune && set.monitor_enabled ? "После двух плохих проверок подряд запустится переподбор" : "";
+
+    // защита звонков Discord
+    const vg = s.voice_guard || {};
+    const vgEl = $("mon-voice-guard");
+    const vgOn = vg.enabled !== false;
+    if (vgEl.checked !== vgOn) vgEl.checked = vgOn;
+    vgEl.disabled = !can;
+    $("mon-voice-guard-label").textContent = vgOn ? "защита звонков Discord" : "защита звонков выключена";
+    const vline = $("mon-voice-line");
+    if (vgOn && vg.active) {
+      vline.hidden = false;
+      vline.textContent = `Активен ${vg.reason || "звонок Discord"} — автоматические переподборы и переключение стратегий отложены до конца звонка. Ручные действия доступны.`;
+    } else {
+      vline.hidden = true;
+    }
+    $("btn-sim-voice").hidden = !s.meta.simulate;
+    $("btn-sim-voice").textContent = s.settings._sim_voice_call ? "Убрать симуляцию звонка" : "Смоделировать звонок Discord (симуляция)";
 
     $("btn-diag-mon").disabled = s.diagnostics.running || s.tuning.running;
     $("btn-sim-degrade").hidden = !s.meta.simulate;
@@ -928,7 +972,8 @@
     const split = w.split || {};
     const comp = w.components || {};
     if (!ui.warpDraft) {
-      ui.warpDraft = { apps: [...(cfg.apps || [])], mode: cfg.mode || "include", auto_start: !!cfg.auto_start };
+      ui.warpDraft = { apps: [...(cfg.apps || [])], mode: cfg.mode || "include", auto_start: !!cfg.auto_start,
+                       provider: cfg.provider || "warp" };
     }
     const draft = ui.warpDraft;
     const can = !!s.status.can_control;
@@ -993,6 +1038,10 @@
     }
 
     // ---- форма ----
+    const provSel = $("warp-provider");
+    if (!draft.provider) draft.provider = cfg.provider || "warp";
+    if (provSel.value !== draft.provider) provSel.value = draft.provider;
+    provSel.disabled = ui.warpBusy;
     const modeSel = $("warp-mode");
     if (modeSel.value !== draft.mode) modeSel.value = draft.mode;
     $("warp-auto").checked = !!draft.auto_start;
@@ -1035,6 +1084,57 @@
     const logEl = $("warp-log");
     if (logEl.textContent !== logTxt) { logEl.textContent = logTxt; logEl.scrollTop = logEl.scrollHeight; }
     $("warp-log-sub").textContent = w.work_dir ? w.work_dir + "\\singbox.log" : "warp\\singbox.log";
+    renderAmnezia(s, draft);
+  }
+
+  function renderAmnezia(s, draft) {
+    const w = s.warp || {};
+    const am = w.amnezia || { profiles: [], active: "" };
+    const profs = am.profiles || [];
+    const can = !!s.status.can_control;
+    const comp = w.components || {};
+    const split = w.split || {};
+    const prov = draft.provider || "warp";
+    $("amnezia-count").textContent = String(profs.length);
+    $("amnezia-empty").hidden = profs.length > 0;
+    $("amnezia-file").disabled = !can || ui.amneziaBusy;
+    $("btn-amnezia-upload").disabled = !can || ui.amneziaBusy;
+    $("btn-amnezia-upload").textContent = ui.amneziaBusy ? "…" : "Загрузить .conf";
+    $("btn-warp-check").disabled = ui.amneziaBusy || !comp.singbox_ready || (prov === "amnezia" && !profs.length);
+    const line = $("amnezia-line");
+    const active = profs.find((p) => p && p.active);
+    if (prov !== "amnezia") {
+      line.className = "status-line";
+      line.textContent = "Сейчас выбран источник «Авто-WARP Cloudflare». Чтобы использовать свой .conf, переключите «Источник VPN» выше на «Amnezia / WireGuard» и нажмите «Сохранить и перезапустить» (если туннель уже работает).";
+    } else if (!profs.length) {
+      line.className = "status-line warn";
+      line.textContent = "Загрузите .conf (Amnezia VPN → протокол WireGuard). Если конфиг перестанет работать — загрузите следующий и нажмите «Использовать».";
+    } else if (active) {
+      const run = !!split.running;
+      line.className = "status-line " + (run ? "ok" : "");
+      line.textContent = `Активный конфиг: ${active.name} (${active.endpoint || "endpoint не указан"})` +
+        (run ? " — туннель работает на нём." : ". Нажмите «Запустить раздельный туннель» или «Проверить соединение».");
+    } else {
+      line.className = "status-line warn";
+      line.textContent = "Выберите конфиг кнопкой «Использовать».";
+    }
+    const sig = JSON.stringify([profs, !!split.running, prov, ui.amneziaBusy]);
+    if (sig === ui.amneziaSig) return;
+    ui.amneziaSig = sig;
+    $("amnezia-list").innerHTML = profs.map((p) => {
+      const st = p.active ? `<span class="tag ok">активен</span>` : `<span class="tag">резерв</span>`;
+      const warn = p.warning ? `<div class="cand-preset" style="color:var(--warn)">есть параметры AmneziaWG — sing-box их не применяет</div>` : "";
+      return `<tr>
+        <td><div class="cand-name">${esc(p.name)} ${st}</div>${warn}</td>
+        <td>${esc(p.endpoint || "—")}</td>
+        <td>${p.added_at ? fmtDate(p.added_at) : "—"}</td>
+        <td style="white-space:nowrap">
+          <button class="btn tiny ${p.active ? "" : "primary"}" data-amz-select="${esc(p.id)}" ${(p.active || ui.amneziaBusy) ? "disabled" : ""}>Использовать</button>
+          <button class="btn tiny" data-amz-check="${esc(p.id)}" ${ui.amneziaBusy ? "disabled" : ""}>Проверить</button>
+          <button class="btn tiny danger-ghost" data-amz-remove="${esc(p.id)}" ${ui.amneziaBusy ? "disabled" : ""}>Удалить</button>
+        </td>
+      </tr>`;
+    }).join("");
   }
 
   /* ------------------------------ settings ------------------------------ */
@@ -1100,7 +1200,7 @@
     $("set-candidates").innerHTML = cands.map((c, i) => `<div class="cand-item">
       <span class="cand-idx">${i + 1}</span>
       <div class="cand-main">
-        <div class="cand-name">${esc(c.name)} ${c.source === "custom" ? `<span class="tag accent">своя</span>` : c.source === "user" ? `<span class="tag accent">своя · zapret</span>` : c.source === "flowseal" ? `<span class="tag accent">Flowseal 1.10.3</span>` : c.source === "flowseal2" ? `<span class="tag accent">Flowseal 2.0.0</span>` : `<span class="tag">встроенная</span>`} ${c.id === s.status.active_id ? `<span class="tag ok">активна</span>` : ""}</div>
+        <div class="cand-name">${esc(c.name)} ${candTag(c.source)} ${c.id === s.status.active_id ? `<span class="tag ok">активна</span>` : ""}</div>
         <div class="cand-file">${esc(c.preset || "")}</div>
       </div>
     </div>`).join("");
@@ -1169,6 +1269,7 @@
       if (s.tuning.running) {
         if ((await api("/api/tune/stop")).ok) toast("Останавливаю подбор…");
       } else {
+        if (!voiceConfirm()) return;
         if ((await api("/api/tune/start")).ok) { toast("Автоподбор запущен: проверка займёт несколько минут"); setPage("tune"); }
       }
       refresh(true);
@@ -1194,6 +1295,7 @@
       const btn = ev.target.closest("button[data-apply]");
       if (!btn) return;
       const id = btn.dataset.apply;
+      if (!voiceConfirm()) return;
       btn.disabled = true;
       const j = await api("/api/apply", { id });
       if (j.ok) toast(`Стратегия «${candName(ui.snap, id)}» применена`, "ok");
@@ -1205,6 +1307,7 @@
       const btn = ev.target.closest("button[data-apply-cand]");
       if (!btn) return;
       const id = btn.dataset.applyCand;
+      if (!voiceConfirm()) return;
       btn.disabled = true;
       const j = await api("/api/apply", { id });
       if (j.ok) toast(`Стратегия «${candName(ui.snap, id)}» применена вручную`, "ok");
@@ -1216,6 +1319,7 @@
       const host = $("orch-host-input").value.trim();
       const port = parseInt($("orch-host-port").value, 10) || 443;
       if (!host) { toast("Укажите домен или IP, например rutracker.org", "err"); return; }
+      if (!voiceConfirm()) return;
       ui.orchHostBusy = true;
       const j = await api("/api/orch/host/tune", { host, port });
       ui.orchHostBusy = false;
@@ -1515,6 +1619,113 @@
       const j = await api("/api/warp/split/stop");
       ui.warpBusy = false;
       if (j.ok) toast("Раздельный туннель WARP остановлен");
+      refresh(true);
+    });
+
+    // ---- кнопка движка (запуск/остановка), защита звонков ----
+    $("btn-engine").addEventListener("click", async () => {
+      const s = ui.snap;
+      if (!s) return;
+      const off = !!s.status.engine_off || !s.status.winws2_running;
+      if (!off && !confirm("Остановить движок? winws2 будет остановлен, обход блокировок перестанет работать до нажатия «Запустить движок» (фоновые проверки — на паузе).")) return;
+      if (off && !voiceConfirm()) return;
+      ui.engineBusy = true;
+      renderHeader(s);
+      const j = await api(off ? "/api/engine/start" : "/api/engine/stop");
+      ui.engineBusy = false;
+      if (j.ok) toast(off ? "Движок запущен" : "Движок остановлен", off ? "ok" : "");
+      refresh(true);
+    });
+    $("mon-voice-guard").addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      const j = await api("/api/settings", { voice_guard: on });
+      if (j.ok) toast(on ? "Защита звонков Discord включена: автопереподборы не трогают winws2 во время звонка"
+                        : "Защита звонков Discord выключена", "ok");
+      refresh(true);
+    });
+    $("btn-sim-voice").addEventListener("click", async () => {
+      const j = await api("/api/sim/voice");
+      if (j.ok) toast(j.voice ? "Симуляция: звонок Discord активен — автопереподборы откладываются" : "Симуляция звонка убрана", "ok");
+      refresh(true);
+    });
+
+    // ---- Amnezia / WireGuard .conf ----
+    $("warp-provider").addEventListener("change", async (e) => {
+      if (!ui.warpDraft) return;
+      ui.warpDraft.provider = e.target.value;
+      ui.warpBusy = true;
+      await warpSave();
+      const running = !!(ui.snap && ui.snap.warp && ui.snap.warp.split && ui.snap.warp.split.running);
+      let msg = "Источник VPN: " + (ui.warpDraft.provider === "amnezia" ? "Amnezia / WireGuard .conf" : "Авто-WARP Cloudflare");
+      if (running) {
+        await api("/api/warp/split/stop");
+        const r = await api("/api/warp/split/start");
+        msg += r.ok ? " — туннель перезапущен" : "";
+      }
+      ui.warpBusy = false;
+      toast(msg, "ok");
+      refresh(true);
+    });
+    $("btn-amnezia-upload").addEventListener("click", async () => {
+      const inp = $("amnezia-file");
+      const f = inp.files && inp.files[0];
+      if (!f) { toast("Выберите файл .conf", "err"); return; }
+      if (f.size > 190000) { toast("Файл слишком большой для .conf", "err"); return; }
+      let text = "";
+      try { text = await f.text(); } catch (e) { toast("Не удалось прочитать файл: " + e, "err"); return; }
+      ui.amneziaBusy = true;
+      if (ui.snap) renderWarp(ui.snap);
+      const j = await api("/api/warp/amnezia/upload", { name: f.name, conf: text });
+      ui.amneziaBusy = false;
+      if (j.ok) {
+        inp.value = "";
+        toast(`Конфиг «${f.name}» загружен` + ((ui.warpDraft && ui.warpDraft.provider === "amnezia") ? "" : " (выберите источник «Amnezia / WireGuard», чтобы использовать его)"), "ok");
+      }
+      refresh(true);
+    });
+    $("amnezia-list").addEventListener("click", async (ev) => {
+      const sb = ev.target.closest("button[data-amz-select]");
+      const cb = ev.target.closest("button[data-amz-check]");
+      const rb = ev.target.closest("button[data-amz-remove]");
+      if (sb) {
+        ui.amneziaBusy = true;
+        if (ui.snap) renderWarp(ui.snap);
+        const j = await api("/api/warp/amnezia/select", { id: sb.dataset.amzSelect });
+        ui.amneziaBusy = false;
+        if (j.ok) toast("Конфиг выбран" + (j.error ? ". " + j.error : ""), "ok");
+        refresh(true);
+      } else if (cb) {
+        ui.amneziaBusy = true;
+        if (ui.snap) renderWarp(ui.snap);
+        const j = await api("/api/warp/check", { kind: "amnezia", id: cb.dataset.amzCheck });
+        ui.amneziaBusy = false;
+        if (j.ok) toast(j.message || "Соединение работает", "ok");
+        refresh(true);
+      } else if (rb) {
+        if (!confirm("Удалить этот .conf из списка?")) return;
+        ui.amneziaBusy = true;
+        if (ui.snap) renderWarp(ui.snap);
+        const j = await api("/api/warp/amnezia/remove", { id: rb.dataset.amzRemove });
+        ui.amneziaBusy = false;
+        if (j.ok) toast(j.error || "Конфиг удалён", j.error ? "" : "ok");
+        refresh(true);
+      }
+    });
+    $("btn-warp-check").addEventListener("click", async () => {
+      const draft = ui.warpDraft || {};
+      const prov = draft.provider || "warp";
+      const snap = ui.snap || {};
+      let id = null;
+      if (prov === "amnezia") {
+        const am = (snap.warp && snap.warp.amnezia) || {};
+        id = am.active || null;
+        if (!id) { toast("Сначала загрузите .conf", "err"); return; }
+      }
+      ui.amneziaBusy = true;
+      if (ui.snap) renderWarp(ui.snap);
+      const j = await api("/api/warp/check", { kind: prov === "amnezia" ? "amnezia" : "warp", id });
+      ui.amneziaBusy = false;
+      if (j.ok) toast(j.message || "Соединение работает", "ok");
       refresh(true);
     });
 

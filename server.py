@@ -217,6 +217,14 @@ class Handler(BaseHTTPRequestHandler):
                 ok, err = eng.stop_tuning()
                 self._json({"ok": ok, "error": err})
                 return
+            if path == "/api/engine/start":
+                ok, err = eng.start_engine()
+                self._json({"ok": ok, "error": err})
+                return
+            if path == "/api/engine/stop":
+                ok, err = eng.stop_engine()
+                self._json({"ok": ok, "error": err})
+                return
             if path == "/api/apply":
                 cid = str(body.get("id") or "")
                 ok, err = eng.apply_candidate(cid, reason="manual")
@@ -243,6 +251,15 @@ class Handler(BaseHTTPRequestHandler):
                     eng.state["settings"]["_sim_degrade"] = not cur
                     eng.state["monitor"]["next_check"] = time.time() + 0.3
                 self._json({"ok": True, "degrade": not cur})
+                return
+            if path == "/api/sim/voice":
+                if not eng.simulate:
+                    self._json({"ok": False, "error": "только в режиме симуляции"}, 400)
+                    return
+                with eng.lock:
+                    cur = bool(eng.state["settings"].get("_sim_voice_call"))
+                    eng.state["settings"]["_sim_voice_call"] = not cur
+                self._json({"ok": True, "voice": not cur})
                 return
             # ---------------- DNS ----------------
             if path == "/api/dns/refresh":
@@ -308,6 +325,23 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/warp/install":
                 ok, err = eng.warp.install_components()
                 self._json({"ok": ok, "error": err})
+                return
+            if path == "/api/warp/amnezia/upload":
+                ok, err = eng.warp.amnezia_add(str(body.get("name") or "config.conf"), str(body.get("conf") or ""))
+                self._json({"ok": ok, "error": err})
+                return
+            if path == "/api/warp/amnezia/select":
+                ok, err = eng.warp.amnezia_select(str(body.get("id") or ""))
+                self._json({"ok": ok, "error": err})
+                return
+            if path == "/api/warp/amnezia/remove":
+                ok, err = eng.warp.amnezia_remove(str(body.get("id") or ""))
+                self._json({"ok": ok, "error": err})
+                return
+            if path == "/api/warp/check":
+                passed, msg = eng.warp.check_endpoint(str(body.get("kind") or "warp"), body.get("id"))
+                self._json({"ok": bool(passed), "passed": bool(passed), "message": msg,
+                            "error": "" if passed else (msg or "Проверка не пройдена")})
                 return
             # ---------------- Обновления ----------------
             if path == "/api/update/check":
@@ -418,7 +452,7 @@ def _stdout_ok() -> bool:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ZapTune — универсальный автоподбор стратегий zapret")
+    ap = argparse.ArgumentParser(description="ZapTune")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--zapret-dir", default=str(DEFAULT_ZAPRET_DIR))
