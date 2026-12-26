@@ -2,8 +2,10 @@
 """ZapTune engine: управление winws2, проверки, автоподбор и фоновый мониторинг."""
 from __future__ import annotations
 
+import base64
 import copy
 import ctypes
+import hashlib
 import json
 import os
 import random
@@ -29,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.3"
+APP_VERSION = "1.4.4"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -135,9 +137,16 @@ def clamp(v, lo, hi):
 # Проверки (пробы)
 # ---------------------------------------------------------------------------
 
-def _tcp(pid, name, url, category, critical, weight, read=65536):
-    return dict(id=pid, name=name, type="tcp", url=url, category=category,
+def _tcp(pid, name, url, category, critical, weight, read=65536, **opts):
+    spec = dict(id=pid, name=name, type="tcp", url=url, category=category,
                 critical=critical, weight=weight, read=read)
+    spec.update(opts)
+    return spec
+
+
+def _ws(pid, name, host, path="/?v=10&encoding=json", category="blocked", critical=True, weight=1.0):
+    return dict(id=pid, name=name, type="ws", host=host, path=path, port=443,
+                category=category, critical=critical, weight=weight)
 
 
 def _stun(pid, name, host, port, category="voice", critical=True, weight=1.0):
@@ -148,12 +157,31 @@ def _stun(pid, name, host, port, category="voice", critical=True, weight=1.0):
 FULL_PROBES = [
     _tcp("youtube", "YouTube", "https://www.youtube.com/", "blocked", True, 1.2),
     _tcp("ytimg", "YouTube превью", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", "blocked", True, 1.0, 8192),
-    _tcp("discord", "Discord", "https://discord.com/", "blocked", True, 1.0),
-    _tcp("discord_cdn", "Discord CDN", "https://cdn.discordapp.com/", "blocked", False, 0.6),
+    # Google Video (googlevideo.com): без него не грузятся сами видео YouTube (даже если сайт открывается)
+    _tcp("googlevideo", "Google Video (googlevideo)", "https://redirector.googlevideo.com/generate_204",
+         "blocked", True, 1.0, 0, expect=(200, 204, 301, 302)),
+    _tcp("googlevideo_map", "Google Video (redirector)", "https://redirector.googlevideo.com/report_mapping?di=no",
+         "blocked", False, 0.6, 4096, min_bytes=15),
+    # Discord: сайт (реальная докачка тела, а не только заголовки), API шлюза и WebSocket-шлюз (приложение
+    # зависает на «Starting…», если gateway недоступен), CDN-ассет
+    _tcp("discord", "Discord (сайт)", "https://discord.com/", "blocked", True, 1.2,
+         read=131072, min_bytes=32768, body_wait=2.0),
+    _tcp("discord_api", "Discord API (gateway)", "https://discord.com/api/v9/gateway", "blocked", True, 0.8,
+         4096, min_bytes=20, expect=(200,), body_contains="wss://"),
+    _ws("discord_ws", "Discord Gateway (WebSocket)", "gateway.discord.gg", "/?v=10&encoding=json", "blocked", True, 1.0),
+    _tcp("discord_cdn", "Discord CDN", "https://cdn.discordapp.com/embed/avatars/0.png", "blocked", False, 0.6,
+         8192, min_bytes=500, expect=(200,)),
     _tcp("roblox", "Roblox", "https://www.roblox.com/", "blocked", True, 1.0),
     _tcp("roblox_assets", "Roblox ассеты", "https://assetdelivery.roblox.com/", "blocked", True, 1.2),
     _tcp("rbx_cf", "Roblox CDN (CloudFront)", "https://tr.rbxcdn.com/", "blocked", True, 1.2),
     _tcp("rbx_akamai", "Roblox CDN (Akamai)", "https://c0.rbxcdn.com/", "blocked", True, 1.2),
+    # Steam: магазин (с докачкой тела), сообщество и список серверов подключения (GetCMList)
+    _tcp("steam", "Steam (магазин)", "https://store.steampowered.com/", "blocked", True, 1.0,
+         read=65536, min_bytes=16384, body_wait=2.5),
+    _tcp("steam_cm", "Steam (серверы подключения)", "https://api.steampowered.com/ISteamDirectory/GetCMList/v1/?cellid=0",
+         "blocked", False, 0.9, 8192, min_bytes=500, expect=(200,), body_contains="serverlist"),
+    _tcp("steam_community", "Steam Сообщество", "https://steamcommunity.com/", "blocked", False, 0.7,
+         65536, min_bytes=8192, body_wait=2.0),
     _tcp("instagram", "Instagram", "https://www.instagram.com/", "blocked", False, 0.7),
     _tcp("x", "X (Twitter)", "https://x.com/", "blocked", False, 0.7),
     _tcp("wikipedia", "Wikipedia", "https://www.wikipedia.org/", "blocked", False, 0.7),
@@ -170,9 +198,41 @@ FULL_PROBES = [
     _stun("stun_sipnet", "Голос/UDP (резерв, SIPNET)", "stun.sipnet.ru", 3478, "voice", False, 0.8),
 ]
 
-QUICK_IDS = {"youtube", "ytimg", "discord", "roblox", "roblox_assets", "rbx_cf",
-             "rbx_akamai", "wot_site", "wot_tanki", "github", "yandex", "vk", "stun_cf", "stun_sipnet"}
+QUICK_IDS = {"youtube", "ytimg", "googlevideo", "discord", "discord_api", "discord_ws", "roblox", "roblox_assets",
+             "rbx_cf", "rbx_akamai", "steam", "wot_site", "wot_tanki", "github", "yandex", "vk",
+             "stun_cf", "stun_sipnet"}
 QUICK_PROBES = [p for p in FULL_PROBES if p["id"] in QUICK_IDS]
+
+
+def _ws_parse_frame(buf: bytes):
+    """Разбор одного кадра WebSocket (сервер → клиент). → (opcode, payload, consumed) | None (мало данных)."""
+    if len(buf) < 2:
+        return None
+    opcode = buf[0] & 0x0F
+    masked = bool(buf[1] & 0x80)
+    plen = buf[1] & 0x7F
+    off = 2
+    if plen == 126:
+        if len(buf) < 4:
+            return None
+        plen = int.from_bytes(buf[2:4], "big")
+        off = 4
+    elif plen == 127:
+        if len(buf) < 10:
+            return None
+        plen = int.from_bytes(buf[2:10], "big")
+        off = 10
+    if plen > 65536:
+        return (opcode, b"", len(buf))  # неожиданный огромный кадр — пропускаем
+    if masked:
+        if len(buf) < off + 4 + plen:
+            return None
+        mask = buf[off:off + 4]
+        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(buf[off + 4:off + 4 + plen]))
+        return (opcode, payload, off + 4 + plen)
+    if len(buf) < off + plen:
+        return None
+    return (opcode, bytes(buf[off:off + plen]), off + plen)
 
 
 class Prober:
@@ -185,6 +245,11 @@ class Prober:
         host = u.hostname
         port = int(spec.get("port") or u.port or 443)
         path = (u.path or "/") + (("?" + u.query) if u.query else "")
+        expect = spec.get("expect")
+        min_bytes = int(spec.get("min_bytes") or 0)
+        body_wait = float(spec.get("body_wait") or 1.0)
+        body_needle = str(spec.get("body_contains") or "")
+        strict = bool(min_bytes > 0 or body_needle)
         res = {
             "id": spec["id"], "name": spec["name"], "type": "tcp",
             "category": spec["category"], "critical": spec["critical"],
@@ -242,7 +307,8 @@ class Prober:
                 res["error"] = "HTTP: пустой ответ"
                 res["total_ms"] = round((time.perf_counter() - t0) * 1000)
                 return res
-            line = first.split(b"\r\n", 1)[0].decode("latin1", "replace")
+            hdr, _sep, rest = first.partition(b"\r\n\r\n")
+            line = hdr.split(b"\r\n", 1)[0].decode("latin1", "replace")
             parts = line.split(" ")
             try:
                 status = int(parts[1])
@@ -252,33 +318,195 @@ class Prober:
             res["ttfb_ms"] = round((t_first - t0) * 1000)
             res["conn_ms"] = round((t_conn - t_dns) * 1000)
             res["tls_ms"] = round((t_tls - t_conn) * 1000)
-            # немного докачаем тело, чтобы оценить скорость
-            body = len(first)
+            status_ok = (status in expect) if expect else (100 <= status < 500)
+            hdr_low = {}
+            for hl in hdr.split(b"\r\n")[1:]:
+                if b":" in hl:
+                    k, v = hl.split(b":", 1)
+                    hdr_low[k.strip().lower()] = v.strip().lower()
+            no_body = status in (204, 304) or hdr_low.get(b"content-length") == b"0"
+            # докачиваем тело: для строгих проб (min_bytes / body_contains) ждём до дедлайна,
+            # чтобы поймать «сайт открылся, но бесконечно грузит» (заголовки пришли, тело — нет)
+            body_total = len(rest)
+            body_head = bytearray(rest[:16384])
             limit = int(spec.get("read", 65536))
             dl_start = time.perf_counter()
-            dl_deadline = dl_start + 1.0
-            ssock.settimeout(0.6)
-            while body < limit and time.perf_counter() < dl_deadline:
+            dl_deadline = dl_start + body_wait
+            while body_total < limit and not no_body:
+                remaining = dl_deadline - time.perf_counter()
+                if remaining <= 0:
+                    break
+                ssock.settimeout(min(0.75, max(0.05, remaining)))
                 try:
                     chunk = ssock.recv(16384)
                 except socket.timeout:
+                    if strict:
+                        continue
                     break
                 except Exception:
                     break
                 if not chunk:
                     break
-                body += len(chunk)
+                body_total += len(chunk)
+                if len(body_head) < 16384:
+                    body_head += chunk[: 16384 - len(body_head)]
             dl_dt = max(time.perf_counter() - dl_start, 0.002)
             try:
-                res["speed_kbps"] = round((body / 1024.0) / dl_dt, 1)
+                res["speed_kbps"] = round((body_total / 1024.0) / dl_dt, 1)
             except Exception:
                 res["speed_kbps"] = None
             res["total_ms"] = round((time.perf_counter() - t0) * 1000)
-            res["ok"] = bool(100 <= status < 500)
-            if not res["ok"] and not res["error"]:
-                res["error"] = f"HTTP {status}"
+            res["ok"] = bool(status_ok)
+            err = ""
+            if not status_ok:
+                err = f"HTTP {status}"
+            elif min_bytes and body_total < min_bytes:
+                res["ok"] = False
+                err = f"загрузка не завершилась: {body_total} из ≥{min_bytes} Б"
+            elif body_needle and body_needle.encode("utf-8", "replace").lower() not in bytes(body_head).lower():
+                res["ok"] = False
+                err = f"в ответе нет «{body_needle}»"
+            if err:
+                res["error"] = err
             return res
         except Exception as e:
+            res["error"] = (type(e).__name__ + ": " + str(e))[:70]
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+        finally:
+            try:
+                if ssock is not None:
+                    ssock.close()
+                elif sock is not None:
+                    sock.close()
+            except Exception:
+                pass
+
+    def ws(self, spec: dict, timeout: float = 5.0) -> dict:
+        """WebSocket-шлюз (Discord Gateway): TLS + HTTP Upgrade → 101 + кадр Hello (op 10).
+
+        Именно этот шлюз открывает Discord-приложение при запуске; если он не проходит,
+        сайт может открываться, а приложение бесконечно висит на «Starting…».
+        """
+        host = spec["host"]
+        port = int(spec.get("port") or 443)
+        path = spec.get("path") or "/"
+        res = {
+            "id": spec["id"], "name": spec["name"], "type": "ws",
+            "category": spec["category"], "critical": spec["critical"],
+            "weight": spec["weight"], "url": f"wss://{host}{path}", "host": host, "port": port,
+            "ok": False, "status": 0, "ttfb_ms": None, "tls_ms": None, "conn_ms": None,
+            "total_ms": None, "speed_kbps": None, "hello": False, "error": "",
+        }
+        t0 = time.perf_counter()
+        sock = None
+        ssock = None
+        try:
+            try:
+                infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                ip = infos[0][4][0]
+            except Exception as e:
+                res["error"] = "DNS: " + str(e)[:60]
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            t_dns = time.perf_counter()
+            try:
+                sock = socket.create_connection((ip, port), timeout=timeout)
+            except Exception as e:
+                res["error"] = "TCP: " + (type(e).__name__ if not str(e) else str(e))[:60]
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            t_conn = time.perf_counter()
+            try:
+                sock.settimeout(timeout)
+                ssock = self.ctx.wrap_socket(sock, server_hostname=host)
+            except Exception as e:
+                res["error"] = "TLS: " + (type(e).__name__ if not str(e) else str(e))[:60]
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            t_tls = time.perf_counter()
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            req = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
+                   f"User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   f"(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36\r\n\r\n")
+            ssock.sendall(req.encode())
+            deadline = time.perf_counter() + timeout
+            data = b""
+            while b"\r\n\r\n" not in data and len(data) < 16384:
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0:
+                    break
+                ssock.settimeout(remaining)
+                try:
+                    chunk = ssock.recv(4096)
+                except socket.timeout:
+                    break
+                if not chunk:
+                    break
+                data += chunk
+            t_first = time.perf_counter()
+            if not data:
+                res["error"] = "HTTP: пустой ответ"
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            head, _sep, rest = data.partition(b"\r\n\r\n")
+            line = head.split(b"\r\n", 1)[0].decode("latin1", "replace")
+            try:
+                status = int(line.split(" ")[1])
+            except Exception:
+                status = 0
+            res["status"] = status
+            res["ttfb_ms"] = round((t_first - t0) * 1000)
+            res["conn_ms"] = round((t_conn - t_dns) * 1000)
+            res["tls_ms"] = round((t_tls - t_conn) * 1000)
+            if status != 101:
+                res["error"] = f"HTTP {status} (ожидается 101 Switching Protocols)"
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            accept = ""
+            for hl in head.split(b"\r\n")[1:]:
+                if b":" in hl:
+                    k, v = hl.split(b":", 1)
+                    if k.strip().lower() == b"sec-websocket-accept":
+                        accept = v.strip().decode("latin1", "replace")
+            want = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()).decode("ascii")
+            if accept and accept != want:
+                res["error"] = "неверный Sec-WebSocket-Accept"
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            buf = bytes(rest)
+            hello = False
+            deadline = time.perf_counter() + 3.0
+            while time.perf_counter() < deadline:
+                frame = _ws_parse_frame(buf)
+                if frame is None:
+                    remaining = deadline - time.perf_counter()
+                    if remaining <= 0:
+                        break
+                    try:
+                        ssock.settimeout(min(1.0, remaining))
+                        chunk = ssock.recv(4096)
+                    except socket.timeout:
+                        continue
+                    except Exception:
+                        break
+                    if not chunk:
+                        break
+                    buf += chunk
+                    continue
+                opcode, payload, consumed = frame
+                buf = buf[consumed:]
+                if opcode == 1 and b'"op":10' in payload.replace(b" ", b""):
+                    hello = True
+                    break
+            res["hello"] = hello
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            res["ok"] = bool(hello)
+            if not hello and not res["error"]:
+                res["error"] = "нет Hello (op 10) от WebSocket-шлюза"
+            return res
+        except Exception as e:  # noqa: BLE001
             res["error"] = (type(e).__name__ + ": " + str(e))[:70]
             res["total_ms"] = round((time.perf_counter() - t0) * 1000)
             return res
@@ -353,6 +581,8 @@ def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0) -
     def one(spec):
         if spec["type"] == "stun":
             return prober.stun(spec, tries=3 if spec in FULL_PROBES else 2, timeout=1.1)
+        if spec.get("type") == "ws":
+            return prober.ws(spec, timeout=timeout)
         return prober.tcp(spec, timeout=timeout)
 
     workers = min(10, max(4, len(probes_spec)))
@@ -1467,6 +1697,20 @@ class Engine:
                      "loss": round(1 - replies / 3.0, 3), "replies": replies, "tries": 3,
                      "error": "" if replies >= 2 else "нет ответа STUN"}
                 res.append(r)
+            elif spec["type"] == "ws":
+                okp = q if spec["category"] == "blocked" else min(1.0, q + 0.25)
+                ok = rng.random() <= okp
+                ttfb = round(rng.uniform(140, 480) + (1 - q) * rng.uniform(200, 900), 1)
+                r = {"id": spec["id"], "name": spec["name"], "type": "ws",
+                     "category": spec["category"], "critical": spec["critical"],
+                     "weight": spec["weight"], "url": f"wss://{spec['host']}{spec.get('path', '/')}",
+                     "host": spec["host"], "port": spec.get("port", 443),
+                     "ok": ok, "status": 101 if ok else 0, "hello": ok,
+                     "ttfb_ms": ttfb if ok else None, "tls_ms": round(rng.uniform(25, 90), 1) if ok else None,
+                     "conn_ms": round(rng.uniform(20, 80), 1) if ok else None,
+                     "total_ms": round(ttfb + 40, 1) if ok else 5000.0, "speed_kbps": None,
+                     "error": "" if ok else "нет Hello (op 10) от WebSocket-шлюза (симуляция)"}
+                res.append(r)
             else:
                 okp = q if spec["category"] == "blocked" else min(1.0, q + 0.25)
                 ok = rng.random() <= okp
@@ -1483,6 +1727,40 @@ class Engine:
                 res.append(r)
         return res
 
+    # Во время подбора: насколько оценка кандидата должна превысить оценку работающей сейчас стратегии,
+    # чтобы применить его сразу (не дожидаясь конца подбора); и порог, если оценка текущей неизвестна.
+    LIVE_APPLY_MARGIN = 3.0
+    LIVE_APPLY_MIN_SCORE = 60.0
+
+    def _current_engine_score(self):
+        """(id, оценка) стратегии, которая работает сейчас — база для сравнения во время подбора."""
+        with self.lock:
+            mon = self.state["monitor"]
+            active = self.state["status"].get("active_id")
+            cur = None
+            if mon.get("last_check") and mon.get("score") is not None:
+                cur = float(mon["score"])
+            if cur is None:
+                for r in self.state["tuning"]["results"]:
+                    if r.get("id") == active and r.get("score") is not None:
+                        cur = float(r["score"])
+                        break
+            if cur is None and mon.get("baseline"):
+                cur = float(mon["baseline"])
+            return active, cur
+
+    def _live_better(self, sc: dict, cur_score) -> bool:
+        """Кандидат лучше работающей сейчас стратегии: без критических провалов и оценка выше с запасом."""
+        if not sc or sc.get("crit_fail", 0) > 0:
+            return False
+        try:
+            score = float(sc.get("score") or 0.0)
+        except Exception:
+            return False
+        if cur_score is None:
+            return score >= self.LIVE_APPLY_MIN_SCORE
+        return score >= float(cur_score) + self.LIVE_APPLY_MARGIN
+
     def _tuning_worker(self, reason):
         cands = list(self.candidates)
         results = [{
@@ -1492,6 +1770,10 @@ class Engine:
         } for c in cands]
         self._publish_results(results)
         best = None
+        # «лучший на текущий момент» применяется сразу, как только находится лучше работающей стратегии;
+        # подбор при этом продолжается, и каждая следующая более хорошая стратегия снова применяется
+        live_ok = (self.state["settings"].get("engine_mode") or "winws2") != "orchestrator"
+        applied_id, applied_score = self._current_engine_score() if live_ok else (None, None)
         try:
             for idx, cand in enumerate(cands):
                 if self._cancel_tuning.is_set():
@@ -1540,6 +1822,23 @@ class Engine:
                 self._publish_results(results)
                 if self._cancel_tuning.is_set():
                     break
+                # если кандидат лучше работающей сейчас стратегии — применяем сразу, не дожидаясь конца подбора
+                if (live_ok and entry.get("status") == "done" and entry.get("score") is not None
+                        and self._live_better(entry.get("metrics"), applied_score)):
+                    new_score = float(entry["score"])
+                    prev_id, prev_score = applied_id, applied_score
+                    ok_live, err_live = self.apply_candidate(cand["id"], reason="live", baseline=new_score,
+                                                             during_tuning=True)
+                    if ok_live:
+                        applied_id, applied_score = cand["id"], new_score
+                        prev_c = self._cand(prev_id) if prev_id else None
+                        was = ("«" + prev_c["name"] + "»" + (f" ({prev_score})" if prev_score is not None else "")
+                               if prev_c else "текущей стратегии")
+                        self.add_log("ok", f"«{cand['name']}» лучше {was}: оценка {new_score} — применяю сразу, "
+                                           f"подбор продолжается")
+                    else:
+                        self.add_log("err", f"Не удалось сразу применить «{cand['name']}»: "
+                                            f"{str(err_live)[:160]} — подбор продолжается")
 
             cancelled = self._cancel_tuning.is_set()
             valid = [r for r in results if r["status"] == "done" and r.get("score") is not None]
@@ -2417,11 +2716,11 @@ class Engine:
             self.add_log("warn", f"Оркестратор: ошибка проверки хостов: {e}")
 
     # ---------- apply ----------
-    def apply_candidate(self, cid, reason="manual", baseline=None):
+    def apply_candidate(self, cid, reason="manual", baseline=None, during_tuning=False):
         with self.lock:
             if not self.allow_control:
                 return False, "Нужны права администратора"
-            if self.state["tuning"]["running"]:
+            if self.state["tuning"]["running"] and not during_tuning:
                 return False, "Сейчас идёт подбор"
             if getattr(self, "_host_running", False):
                 return False, "Идёт подбор для хоста — дождитесь завершения"
@@ -2460,7 +2759,8 @@ class Engine:
         with self.lock:
             self.state["status"]["active_id"] = cid
             self.state["status"]["engine_off"] = False
-            self.state["status"]["mode"] = "monitoring" if self.state["settings"]["monitor_enabled"] else "idle"
+            self.state["status"]["mode"] = ("tuning" if (during_tuning and self.state["tuning"]["running"])
+                                            else ("monitoring" if self.state["settings"]["monitor_enabled"] else "idle"))
             self.state["monitor"]["consecutive_bad"] = 0
             self.state["monitor"]["degraded_reason"] = ""
             self.state["monitor"]["last_check"] = None
@@ -2475,7 +2775,8 @@ class Engine:
         self.add_log("ok", f"Активная стратегия: «{cand['name']}»" +
                      (" (вручную)" if reason == "manual" else " (автоподбор)" if reason in ("tune", "auto") else
                       " (оркестратор)" if reason == "orchestrator" else " (при запуске)" if reason == "startup" else
-                      " (обновление фильтров VPN)" if reason == "vpn" else ""))
+                      " (обновление фильтров VPN)" if reason == "vpn" else
+                      " (лучше работающей — подбор продолжается)" if reason == "live" else ""))
         self._persist()
         return True, ""
 

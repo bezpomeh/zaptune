@@ -23,6 +23,7 @@ tcp_other; внутри профилей — десятки стратегий �
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -71,9 +72,117 @@ def template_dir(app_dir: Path, resource_dir: Path) -> Path | None:
     return None
 
 
+def _engine_path(path: Path) -> str:
+    """Путь для @-конфига winws2: абсолютный, с прямыми слэшами; если в пути есть пробелы —
+    8.3-имя Windows (без пробелов), чтобы значение не приходилось запирать в двойные кавычки
+    (внутри них одинарные кавычки значения остались бы в аргументе и сломали разбор
+    --lua-desync=orchestra; одинарные кавычки winws2 снимает сам, сохраняя «\\:»)."""
+    p = Path(path).resolve()
+    s = str(p)
+    if any(ch.isspace() for ch in s) and os.name == "nt":
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(32768)
+            n = ctypes.windll.kernel32.GetShortPathNameW(s, buf, 32768)
+            if 0 < n < 32768:
+                s = buf.value
+        except Exception:
+            pass
+    return s.replace("\\", "/")
+
+
 def _esc(path: Path) -> str:
-    """Путь для параметра winws2: прямые слэши, двоеточие диска экранировано (C\\\\:/...)."""
-    return Path(path).resolve().as_posix().replace(":", "\\:")
+    """Значение аргумента orchestra: прямые слэши, двоеточие диска экранировано (C\\\\:/...)."""
+    return _engine_path(path).replace(":", "\\:")
+
+
+def _args_word(line: str) -> str:
+    """Как winws2 (winnative/args.c, в стиле cygwin) разбирает строку @-конфига на слово:
+    одинарные кавычки снимаются и делают всё внутри буквальным (backslash сохраняется),
+    двойные группируют слово, но то, что внутри них (включая одинарные кавычки), остаётся в аргументе."""
+    out, i, n = [], 0, len(line)
+    in_s = in_d = False
+    while i < n:
+        ch = line[i]
+        if in_s:
+            if ch == "'":
+                in_s = False
+            else:
+                out.append(ch)
+            i += 1
+            continue
+        if in_d:
+            if ch == '"':
+                in_d = False
+                i += 1
+                continue
+            if ch == "\\" and i + 1 < n and line[i + 1] in '"\\$`':
+                out.append(line[i + 1])
+                i += 2
+                continue
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "'":
+            in_s = True
+        elif ch == '"':
+            in_d = True
+        elif ch == "\\" and i + 1 < n:
+            out.append(line[i + 1])
+            i += 1
+        elif ch.isspace():
+            break
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _split_lua_value(value: str) -> list:
+    """Значение --lua-desync=... как его делит движок (parse_lua_call): «:» — разделитель, «\\:» — литерал."""
+    parts, cur, i, n = [], [], 0, len(value)
+    while i < n:
+        ch = value[i]
+        if ch == "\\" and i + 1 < n:
+            cur.append(value[i + 1])
+            i += 2
+            continue
+        if ch == ":":
+            parts.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(ch)
+        i += 1
+    parts.append("".join(cur))
+    return parts
+
+
+_PATH_KEYS = ("events", "db", "home_ipset", "closed_ips", "hints", "skip_pass")
+
+
+def validate_args(args: list) -> str:
+    """Проверка строк orchestra после разбора @-конфига как в winws2. → "" или описание ошибки."""
+    for line in args:
+        word = _args_word(_cmd_line(line))
+        if not word.startswith("--lua-desync=orchestra:"):
+            continue
+        parts = _split_lua_value(word[len("--lua-desync="):])
+        if not parts or parts[0] != "orchestra":
+            return f"странное имя функции: {parts[:1]!r}"
+        for p in parts[1:]:
+            if "=" not in p:
+                return f"аргумент без '=': {p[:80]!r}"
+            k, v = p.split("=", 1)
+            if "'" in v or '"' in v:
+                return f"кавычки остались в {k}={v[:90]!r}"
+            if k in _PATH_KEYS:
+                if not (len(v) > 3 and v[0].isalpha() and v[1] == ":" and v[2] == "/"):
+                    return f"не абсолютный путь {k}={v[:90]!r}"
+                check = Path(v) if k == "home_ipset" else Path(v).parent
+                if not check.exists():
+                    return f"путь не найден ({k}): {v}"
+    return ""
 
 
 def _extract_key(block: list) -> str:
@@ -84,8 +193,27 @@ def _extract_key(block: list) -> str:
     return ""
 
 
+_INLINE_SPLIT_RE = re.compile(r"(?<=\S)\s+(?=--)")
+
+
+def _expand_args(args: list) -> list:
+    """Строки вида «--lua-desync=... --lua-desync=...» (несколько опций в одной строке шаблона) —
+    в отдельные аргументы: winws2 всё равно делит @-конфиг на слова по пробелам, а по одному
+    аргументу на строку не требуют кавычек и надёжнее разбираются."""
+    out = []
+    for a in args:
+        if a and "--" in a and any(ch.isspace() for ch in a):
+            parts = [p for p in _INLINE_SPLIT_RE.split(a.strip()) if p]
+            if len(parts) > 1:
+                out.extend(parts)
+                continue
+        out.append(a)
+    return out
+
+
 def _cmd_line(arg: str) -> str:
-    """Строка @-конфига winws2 (файл читается через wordexp: аргументы с пробелами — в кавычки)."""
+    """Строка @-конфига winws2 (аргументы с пробелами — в двойные кавычки; для путей с пробелами
+    используются 8.3-имена, так что кавычки нужны только как крайняя мера)."""
     if not arg or not any(ch.isspace() for ch in arg):
         return arg
     if arg[0] == '"' and arg[-1] == '"':
@@ -113,15 +241,20 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
         return None, "не найден шаблон orchestra.runtime.txt"
     work_dir = Path(work_dir)
     ensure_data_files(Path(tpl_dir), work_dir)
-    whitelist = (work_dir / "whitelist.txt").resolve().as_posix()
+    work_plain = _engine_path(work_dir)
+    zap_plain = _engine_path(Path(zapret_dir))
+    zap_esc = zap_plain.replace(":", "\\:")
+    whitelist = work_plain + "/whitelist.txt"
     text = tpl.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 
-    # 1) пути официального C:\Zapret\Dev → наши
-    zap_posix = Path(zapret_dir).resolve().as_posix()
+    # 1) пути официального C:\Zapret\Dev → наши. В аргументах orchestra двоеточие диска обязано быть
+    # экранировано (C\:/...): движок делит --lua-desync по двоеточию, «\:» — литерал. Раньше путь
+    # home_ipset подставлялся без экранирования (home_ipset='C:/...') — winws2 падал с
+    # «invalid lua function call : orchestra:key=tls:...».
     text = text.replace("C\\:/Zapret/Dev/user/orchestra", _esc(work_dir))
-    text = text.replace("C\\:/Zapret/Dev/lists/", zap_posix + "/lists/")
-    text = text.replace("C\\:/Zapret/Dev", _esc(Path(zapret_dir)))
-    text = text.replace("C:/Zapret/Dev", zap_posix)
+    text = text.replace("C\\:/Zapret/Dev/lists/", zap_esc + "/lists/")
+    text = text.replace("C\\:/Zapret/Dev", zap_esc)
+    text = text.replace("C:/Zapret/Dev", zap_plain)
     text = text.replace("user/lua/whitelist.txt", whitelist)
 
     # 2) делим на общий блок (глобальные опции) и профили
@@ -165,6 +298,10 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
             args = _orch.exclude_udp_ports(args, exclude_udp_ports, cwd=zapret_dir, out_dir=work_dir)
         except Exception:
             pass
+    args = _expand_args(args)
+    err = validate_args(args)
+    if err:
+        return None, "ошибка конфига оркестратора: " + err
     cfg = work_dir / "orchestra.runtime.txt"
     cfg.write_text("\n".join(_cmd_line(a) for a in args) + "\n", encoding="utf-8", newline="\n")
     return cfg, ""

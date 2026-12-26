@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.4.3</div>
+      <div class="version" id="version-label">v1.4.4</div>
     </div>
   </aside>
 
@@ -176,7 +176,7 @@
       <div class="card pad intro">
         <div>
           <h3>Автоподбор для всего трафика сразу</h3>
-          <p class="muted">Каждая стратегия проверяется одним и тем же полным набором проб: YouTube, Discord, Roblox (сайт, ассеты, CDN CloudFront/Akamai), соцсети, обычные сайты и <b>голос/UDP через STUN</b>. Оценка снижается за провалы, высокий TTFB и потери UDP. Лучшая стратегия применяется автоматически и остаётся под фоновым контролем.</p>
+          <p class="muted">Каждая стратегия проверяется одним и тем же полным набором проб: YouTube и Google Video (googlevideo), Discord (сайт с докачкой страницы, API шлюза, WebSocket-шлюз gateway.discord.gg и CDN), Steam (магазин, серверы подключения, сообщество), Roblox (сайт, ассеты, CDN CloudFront/Akamai), Мир танков, соцсети, обычные сайты и <b>голос/UDP через STUN</b>. Оценка снижается за провалы, высокий TTFB и потери UDP. Если найденная стратегия лучше работающей сейчас — она применяется сразу, не дожидаясь конца подбора; подбор продолжается, и каждая следующая более лучшая стратегия снова заменяет её. В конце остаётся лучшая.</p>
         </div>
         <div class="intro-actions">
           <button class="btn primary" id="btn-tune-start">

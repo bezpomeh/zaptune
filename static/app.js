@@ -323,6 +323,9 @@
     if (p.type === "stun") {
       metric = ok && p.rtt_ms != null ? `${p.rtt_ms} мс` : "нет ответа";
       sub = `потери ${Math.round((p.loss || 0) * 100)}% · ${p.replies || 0}/${p.tries || 0}`;
+    } else if (p.type === "ws") {
+      metric = ok && p.ttfb_ms != null ? `${p.ttfb_ms} мс` : (p.error || "ошибка");
+      sub = ok ? "WebSocket 101 · Hello (op 10)" : (p.status ? `HTTP ${p.status}` : "");
     } else {
       metric = ok && p.ttfb_ms != null ? `${p.ttfb_ms} мс` : (p.error || "ошибка");
       if (ok) sub = `conn ${p.conn_ms ?? "—"} · tls ${p.tls_ms ?? "—"} · ${p.speed_kbps ?? "—"} КБ/с`;
@@ -355,7 +358,8 @@
     let stateLabel, current;
     if (running) {
       stateLabel = "ИДЁТ ПОДБОР";
-      current = `Проверяется: «${tun.current_name || "…"}» (${tun.current_index + 1} из ${total})`;
+      current = `Проверяется: «${tun.current_name || "…"}» (${tun.current_index + 1} из ${total})` +
+        (s.status.active_id ? ` · сейчас применена: «${candName(s, s.status.active_id)}»` : "");
     } else if (tun.finished_at) {
       stateLabel = tun.cancelled ? "ОТМЕНЕНО" : "ЗАВЕРШЕНО";
       const best = tun.best_id ? results.find((r) => r.id === tun.best_id) : null;
