@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.14"
+APP_VERSION = "1.4.15"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -197,6 +197,8 @@ FULL_PROBES = [
          8192, min_bytes=300, expect=(200,), body_contains="assets"),
     _rbxcontent("roblox_assets", "Roblox ассеты (assetdelivery → CDN)", "asset",
                 "https://assetdelivery.roblox.com/v1/asset/?id=1818", "blocked", True, 1.3, min_bytes=65536),
+    dict(id="rbx_h3", name="Roblox ассеты по HTTP/3 (QUIC)", type="h3", asset_id="1818",
+         category="blocked", critical=True, weight=1.3, min_bytes=200, url=""),
     _rbxcontent("rbx_cf", "Roblox скины/GUI (миниатюра → rbxcdn)", "thumb", "",
                 "blocked", True, 1.1, min_bytes=8000),
     _tcp("rbx_akamai", "Roblox CDN (Akamai)", "https://c0.rbxcdn.com/", "blocked", True, 0.8),
@@ -218,6 +220,8 @@ FULL_PROBES = [
     _tcp("yandex", "Яндекс", "https://ya.ru/", "normal", True, 0.8),
     _tcp("vk", "VK", "https://vk.com/", "normal", True, 0.8),
     _tcp("ozon", "Ozon", "https://www.ozon.ru/", "normal", True, 0.8),
+    dict(id="ozon_h3", name="Ozon по HTTP/3 (QUIC)", type="h3site", url="https://ozon.ru/",
+         expect=(200, 301, 302, 307, 308), category="normal", critical=True, weight=0.8),
     _tcp("mailru", "Mail.ru", "https://mail.ru/", "normal", True, 0.6),
     _tcp("gosuslugi", "Госуслуги", "https://www.gosuslugi.ru/", "normal", False, 0.6),
     _tcp("ok", "OK.ru", "https://ok.ru/", "normal", False, 0.6),
@@ -227,8 +231,8 @@ FULL_PROBES = [
 ]
 
 QUICK_IDS = {"youtube", "ytimg", "googlevideo", "yt_video", "discord", "discord_api", "discord_ws", "roblox",
-             "roblox_assets", "rbx_cf", "rbx_akamai", "steam", "wot_site", "wot_tanki", "github", "yandex", "vk",
-             "stun_cf", "stun_sipnet"}
+             "roblox_assets", "rbx_h3", "rbx_cf", "rbx_akamai", "steam", "wot_site", "wot_tanki", "github", "yandex", "vk",
+             "ozon_h3", "stun_cf", "stun_sipnet"}
 QUICK_PROBES = [p for p in FULL_PROBES if p["id"] in QUICK_IDS]
 
 
@@ -383,6 +387,74 @@ def _https_exchange(host: str, method: str, path: str, headers: dict, body: byte
                 sock.close()
         except Exception:
             pass
+
+
+def _h3_get(host: str, path: str, timeout: float = 6.0) -> dict:
+    """Один GET по HTTP/3 (QUIC) через aioquic. → {ok, status, bytes, ms, error}."""
+    import asyncio
+    import ssl as _ssl
+    from aioquic.asyncio.client import connect
+    from aioquic.asyncio.protocol import QuicConnectionProtocol
+    from aioquic.h3.connection import H3_ALPN, H3Connection
+    from aioquic.h3.events import DataReceived, HeadersReceived
+    from aioquic.quic.configuration import QuicConfiguration
+
+    class _H3(QuicConnectionProtocol):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self._http = H3Connection(self._quic)
+            self._waiters = {}
+
+        async def get(self, authority, p, tmo):
+            sid = self._quic.get_next_available_stream_id()
+            self._http.send_headers(sid, [(b":method", b"GET"), (b":scheme", b"https"),
+                                           (b":authority", authority.encode()), (b":path", p.encode()),
+                                           (b"user-agent", b"Mozilla/5.0")], end_stream=True)
+            self.transmit()
+            fut = asyncio.get_running_loop().create_future()
+            self._waiters[sid] = fut
+            return await asyncio.wait_for(fut, tmo)
+
+        def quic_event_received(self, event):
+            for he in self._http.handle_event(event):
+                fut = self._waiters.get(getattr(he, "stream_id", None))
+                if fut is None or fut.done():
+                    continue
+                if isinstance(he, HeadersReceived):
+                    fut._h = he.headers
+                elif isinstance(he, DataReceived):
+                    fut._d = getattr(fut, "_d", b"") + he.data
+                    if he.stream_ended:
+                        fut.set_result((getattr(fut, "_h", []), getattr(fut, "_d", b"")))
+
+    async def run():
+        # aioquic при обрыве QUIC оставляет «Future exception was never retrieved» в stderr — глушим
+        try:
+            asyncio.get_running_loop().set_exception_handler(lambda loop, ctx: None)
+        except Exception:
+            pass
+        cfg = QuicConfiguration(is_client=True, alpn_protocols=H3_ALPN)
+        cfg.verify_mode = _ssl.CERT_NONE
+        cfg.idle_timeout = max(2.0, float(timeout))
+        async with connect(host, 443, configuration=cfg, create_protocol=_H3, wait_connected=True) as client:
+            hdrs, data = await client.get(host, path, timeout)
+        st = 0
+        for k, v in hdrs:
+            if k == b":status":
+                try:
+                    st = int(v.decode())
+                except Exception:
+                    st = 0
+        return st, len(data)
+
+    t0 = time.perf_counter()
+    try:
+        st, n = asyncio.run(asyncio.wait_for(run(), timeout=max(1.0, float(timeout))))
+        return {"ok": True, "status": st, "bytes": n, "ms": round((time.perf_counter() - t0) * 1000)}
+    except Exception as e:  # noqa: BLE001
+        msg = type(e).__name__ + (": " + str(e) if str(e) else "")
+        return {"ok": False, "status": 0, "bytes": 0, "ms": round((time.perf_counter() - t0) * 1000),
+                "error": msg[:70]}
 
 
 class Prober:
@@ -891,6 +963,117 @@ class Prober:
             res["total_ms"] = round((time.perf_counter() - t0) * 1000)
             return res
 
+    def h3(self, spec: dict, timeout: float = 7.0) -> dict:
+        """HTTP/3 (QUIC) загрузка ассета Roblox: assetdelivery (TCP) → редирект на *.rbxcdn.com → GET по HTTP/3.
+        Roblox Player качает скины/GUI/одежду по QUIC; UDP-правила вида fake×10 рвут это, а TCP-пробы
+        такого не видят (стратегия «100 здоровая», а скины серые)."""
+        res = {
+            "id": spec["id"], "name": spec["name"], "type": "h3", "category": spec["category"],
+            "critical": spec["critical"], "weight": spec["weight"], "url": "", "host": "", "port": 443,
+            "ok": False, "status": 0, "ttfb_ms": None, "tls_ms": None, "conn_ms": None, "total_ms": None,
+            "speed_kbps": None, "bytes": 0, "error": "",
+        }
+        timeout = max(float(timeout), 7.0)
+        t0 = time.perf_counter()
+        asset_id = str(spec.get("asset_id") or "1818")
+        start = f"https://assetdelivery.roblox.com/v1/asset/?id={asset_id}"
+        res["url"] = start
+        res["host"] = "assetdelivery.roblox.com"
+        try:
+            try:
+                import aioquic  # noqa: F401
+            except Exception:
+                res["error"] = "модуль aioquic не установлен"
+                res["total_ms"] = 0
+                return res
+            r = _https_exchange("assetdelivery.roblox.com", "GET", f"/v1/asset/?id={asset_id}",
+                                {"Accept": "*/*"}, timeout=timeout, max_bytes=2000, read_deadline=timeout)
+            if r.get("error"):
+                res["error"] = "assetdelivery: " + str(r["error"])[:60]
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            hdrs = r.get("headers") or {}
+            loc = hdrs.get(b"location") or hdrs.get("location") or b""
+            if isinstance(loc, str):
+                loc = loc.encode("latin1", "replace")
+            loc = loc.decode("utf-8", "replace").strip()
+            if not loc:
+                res["status"] = int(r.get("status") or 0)
+                res["error"] = f"assetdelivery: HTTP {res['status']} без Location"
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            u = urlsplit(loc)
+            host = u.hostname or ""
+            path = (u.path or "/") + (("?" + u.query) if u.query else "")
+            res["url"] = loc
+            res["host"] = host
+            out = _h3_get(host, path, timeout=timeout)
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            res["ttfb_ms"] = out.get("ms")
+            res["status"] = int(out.get("status") or 0)
+            res["bytes"] = int(out.get("bytes") or 0)
+            if not out.get("ok"):
+                res["error"] = "HTTP/3: " + str(out.get("error") or "ошибка")[:70]
+                return res
+            if res["status"] not in (200, 206):
+                res["error"] = f"HTTP/3: HTTP {res['status']}"
+                return res
+            need = int(spec.get("min_bytes") or 200)
+            if res["bytes"] < need:
+                res["error"] = f"HTTP/3: не догрузилось {res['bytes']} из ≥{need} Б"
+                return res
+            res["ok"] = True
+            return res
+        except Exception as e:  # noqa: BLE001
+            res["error"] = (type(e).__name__ + ": " + str(e))[:70]
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+
+    def h3site(self, spec: dict, timeout: float = 5.0) -> dict:
+        """HTTP/3 (QUIC) до сайта: браузеры сначала пробуют QUIC, и если стратегия его ломает
+        (fake-пакеты на UDP 443), сайт «думает» несколько секунд перед откатом на TCP."""
+        res = {"id": spec["id"], "name": spec["name"], "type": "h3site", "category": spec["category"],
+               "critical": spec["critical"], "weight": spec["weight"], "url": spec["url"], "host": "", "port": 443,
+               "ok": False, "status": 0, "ttfb_ms": None, "tls_ms": None, "conn_ms": None, "total_ms": None,
+               "speed_kbps": None, "bytes": 0, "error": ""}
+        u = urlsplit(spec["url"])
+        host = u.hostname or ""
+        path = (u.path or "/") + (("?" + u.query) if u.query else "")
+        res["host"] = host
+        timeout = max(float(timeout), 4.0)
+        try:
+            try:
+                import aioquic  # noqa: F401
+            except Exception:
+                res["error"] = "модуль aioquic не установлен"
+                res["total_ms"] = 0
+                return res
+            out = _h3_get(host, path, timeout=timeout)
+            res["total_ms"] = out.get("ms")
+            res["ttfb_ms"] = out.get("ms")
+            res["status"] = int(out.get("status") or 0)
+            res["bytes"] = int(out.get("bytes") or 0)
+            if not out.get("ok"):
+                res["error"] = "HTTP/3: " + str(out.get("error") or "ошибка")[:70]
+                return res
+            expect = tuple(spec.get("expect") or ())
+            if expect and res["status"] not in expect:
+                res["error"] = f"HTTP/3: HTTP {res['status']}"
+                return res
+            if not expect and not (100 <= res["status"] < 400):
+                res["error"] = f"HTTP/3: HTTP {res['status']}"
+                return res
+            need = int(spec.get("min_bytes") or 0)
+            if need and res["bytes"] < need:
+                res["error"] = f"HTTP/3: мало данных {res['bytes']} из ≥{need} Б"
+                return res
+            res["ok"] = True
+            return res
+        except Exception as e:  # noqa: BLE001
+            res["error"] = (type(e).__name__ + ": " + str(e))[:70]
+            res["total_ms"] = 0
+            return res
+
     def stun(self, spec: dict, tries: int = 3, timeout: float = 1.2) -> dict:
         host = spec["host"]
         port = int(spec["port"])
@@ -959,6 +1142,10 @@ def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0, r
             return prober.ytvideo(spec, timeout=timeout)
         if spec.get("type") == "rbxcontent":
             return prober.rbxcontent(spec, timeout=timeout)
+        if spec.get("type") == "h3":
+            return prober.h3(spec, timeout=timeout)
+        if spec.get("type") == "h3site":
+            return prober.h3site(spec, timeout=timeout)
         return prober.tcp(spec, timeout=timeout)
 
     workers = min(10, max(4, len(probes_spec)))

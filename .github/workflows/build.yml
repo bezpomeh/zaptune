@@ -24,7 +24,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: python -m pip install pyinstaller psutil cryptography httpx h2 certifi pystray pillow pywebview
+        run: python -m pip install pyinstaller psutil cryptography httpx h2 certifi pystray pillow pywebview aioquic
 
       - name: Build ZapTune.exe, Uninstall.exe, ZapTuneSetup.exe
         run: python build_installer.py

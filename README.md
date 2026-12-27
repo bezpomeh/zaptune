@@ -57,7 +57,10 @@ ZapTune» показывают окно. «Выход» в трее заверш
 **Roblox** — сайт с обязательной докачкой тела страницы, API аватара, реальная загрузка ассета
 (`assetdelivery.roblox.com` → редирект на `*.rbxcdn.com`, проверяются байты и объём) и миниатюры
 аватара/скина (PNG с `*.rbxcdn.com` через `thumbnails.roblox.com`) — ловит случай «пробы зелёные, а в игре
-не грузятся скины игроков и GUI», **Steam** (магазин, серверы подключения `GetCMList`, сообщество), **Мир танков**
+не грузятся скины игроков и GUI». Плюс проверки по **HTTP/3 (QUIC)**: `rbx_h3` — реальная загрузка ассета
+Roblox по HTTP/3, и `ozon_h3` — Ozon по HTTP/3 (рунет). Они ловят стратегии, где UDP-правила (fake×10 и
+т.п.) ломают QUIC: браузер и Roblox Player тогда «думают» несколько секунд перед откатом на TCP (у Roblox
+часть скинов остаётся серой), а TCP-пробы этого не видят. Для HTTP/3-проб используется `aioquic`, **Steam** (магазин, серверы подключения `GetCMList`, сообщество), **Мир танков**
 (сайт `worldoftanks.ru`, `tanki.su`, `lesta.ru`), соцсети, обычные сайты (в т.ч. рунета — Госуслуги,
 OK.ru, Дзен), голос/UDP через STUN (fake-stun winws2 игнорируется). Оценка 0–100. Отдельная проба с
 TTFB больше 1.2 с штрафуется (до −18 баллов, `slow_pen`), а в журнале подбора такие пробы перечисляются
@@ -98,18 +101,10 @@ YouTube, которые в этот момент работают через у�
 соединения делает встроенная в `winws2.exe` функция `orchestra` с базой обучения `data\orchestra\orchestra.sqlite`
 и общими подсказками `hints.tsv`). ZapTune переписывает в шаблоне пути на свои и вносит исправления:
 
-- **Roblox** — перед профилями оркестратора стоят профили-заглушки `pass` (без десинка) для TCP
-  80,443-65535 по `lists\roblox.txt`, QUIC (UDP 443, `quic_initial`) по `lists\roblox.txt` и UDP
-  443-65535 по `lists\ipset-roblox.txt`, а домены Roblox добавлены в `whitelist.txt` оркестратора.
-  Roblox Player качает скины/GUI/ассеты с `fts.rbxcdn.com` по HTTP/3 (QUIC) и HTTPS — любой десинк
-  и перезапуски `winws2` рвут эти загрузки (в логах Roblox `ngtcp2 ... ERR_DRAINING` и таймауты 60 с),
-  и часть скинов остаётся серой. В РФ Roblox сейчас не блокируется, поэтому пропускается как есть;
-- **Discord TCP/HTTPS** — вместо обучения оркестратора фиксированное проверенное правило из пресета
-  «by tryapochka v3» для `lists\discord.txt` (`discord.com`, `discord.gg`, `gateway.discord.gg`,
-  `discordapp.net`, `discordcdn.com`, `discord.media` и др.): `hostfakesplit` с `host=ozon.ru`,
-  `tcp_ts=-1000`, `tcp_md5`, `repeats=4`. Стратегии оркестратора для Discord (`hostfakesplit` с
-  `tcp_ts=-600000` и др.) периодически рвали TLS-рукопожатия — в Discord появлялись `ECONNRESET` и
-  `EPROTO: The TLS handshake failed`. Домены Discord также добавлены в `whitelist.txt`;
+- **Roblox и Discord (TCP/HTTPS)** обрабатываются штатным обучением оркестратора (без фиксированных
+  правил): в пулах `tls` и `quic` официального шаблона уже есть стратегия `pass`
+  (`--lua-desync=pass:strategy=pass:stier=k`), поэтому оркестратор сам может выбрать «не трогать»
+  для незаблокированных хостов;
 - **голос Discord / STUN** — профили `discord` и `stun` официального оркестратора заменены фиксированным
   правилом из того же пресета: `--filter-l7=stun,discord`, `--out-range=-n8`, `--payload=stun,discord_ip_discovery`,
   `--lua-desync=fake:blob=stun_pat:repeats=4` (без перебора стратегий). Раньше оркестратор «назначал
