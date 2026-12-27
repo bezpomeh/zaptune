@@ -1,0 +1,17 @@
+ZapTune anonymous analytics — 2026-12-27 21:14 UTC
+window: 14 days | installs total: 0 | active: 0 | events: 0
+
+Versions: 
+OS: 
+Engines: 
+Events (window): 
+
+Top applied strategies:
+Apply reasons: 
+
+Failed probes (top):
+
+Auto-tuning: runs=0 completed=0 cancelled=0 burst_requeues=0
+  best: 
+  applied after tuning: 
+Monitor degradations: 0 | DNS: {} | updates: {}

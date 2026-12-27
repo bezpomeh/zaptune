@@ -1,0 +1,25 @@
+{
+ "generated_at": 1798406095.122527,
+ "window_days": 14,
+ "installs_total": 0,
+ "installs_active": 0,
+ "events_total": 0,
+ "versions": [],
+ "os": [],
+ "event_counts": {},
+ "engines": [],
+ "applied_strategies": [],
+ "apply_reasons": {},
+ "failed_probes": [],
+ "tuning": {
+  "runs": 0,
+  "completed": 0,
+  "cancelled": 0,
+  "burst_requeues": 0,
+  "best": [],
+  "applied": []
+ },
+ "monitor_degradations": 0,
+ "dns": {},
+ "update_targets": {}
+}
