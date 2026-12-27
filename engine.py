@@ -25,13 +25,17 @@ from urllib.parse import urljoin, urlsplit
 
 import orch
 import orchestra
+try:
+    import analytics as _analytics_mod
+except Exception:  # pragma: no cover
+    _analytics_mod = None
 
 try:
     import psutil
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.20"
+APP_VERSION = "1.5.0"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1916,6 +1920,14 @@ class Engine:
         self.candidates = self._discover_candidates()
         self.state = self._initial_state()
         self._load_persisted()
+        # аналитика (анонимная, отправляется только после явного согласия пользователя)
+        self.analytics = (_analytics_mod.AnalyticsManager(DATA_DIR, APP_VERSION, log_cb=self.add_log,
+                                                          simulate=simulate) if _analytics_mod else None)
+        try:
+            if self.analytics is not None:
+                self.analytics.set_endpoint(str(self.state["settings"].get("analytics_url") or ""))
+        except Exception:
+            pass
         # per-host оркестратор: правила для конкретных доменов/IP + поток подбора под хост
         self.orch_hosts: dict = {}
         self._orch_hosts_path = DATA_DIR / "orchestrator.json"
@@ -2256,6 +2268,11 @@ class Engine:
         except Exception:
             snap["perf"] = None
         snap["now"] = time.time()
+        try:
+            snap["analytics"] = self.analytics.status() if self.analytics is not None else {
+                "consent": "unknown", "queued": 0, "sent_events": 0, "endpoint_set": False}
+        except Exception:
+            snap["analytics"] = {"consent": "unknown", "queued": 0, "sent_events": 0, "endpoint_set": False}
         return snap
 
     # ---------- lifecycle ----------
@@ -2291,6 +2308,16 @@ class Engine:
         self._monitor_thread = threading.Thread(target=self._monitor_loop, daemon=True)
         self._monitor_thread.start()
         threading.Thread(target=self._dns_watch_loop, daemon=True, name="zaptune-dns-watch").start()
+        try:
+            if self.analytics is not None:
+                self.analytics.start()
+                self.analytics.track("app_start", engine_mode=self.state["settings"].get("engine_mode") or "winws2",
+                                     admin=bool(self.admin), monitor_enabled=bool(self.state["settings"].get("monitor_enabled")),
+                                     active_id=self.state["status"].get("active_id") or "",
+                                     dns_provider=(self.dns.config.get("provider") or ""),
+                                     dns_encrypted=bool(self.dns.config.get("encrypted")))
+        except Exception:
+            pass
         threading.Thread(target=self._startup_extras, daemon=True).start()
         self._persist()
 
@@ -2414,6 +2441,11 @@ class Engine:
                 self.add_log("info", "DNS: шифрованный режим остановлен вместе с ZapTune — восстанавливаю прежние DNS "
                                      "(настройки сохранены и применятся при следующем запуске)")
                 self.dns.restore_on_exit()
+        except Exception:
+            pass
+        try:
+            if self.analytics is not None:
+                self.analytics.shutdown()
         except Exception:
             pass
         self._persist()
@@ -2657,6 +2689,7 @@ class Engine:
         queue = list(range(len(cands)))
         attempts = {}
         burst_streak = 0
+        burst_requeues = 0
         try:
             while queue:
                 idx = queue.pop(0)
@@ -2759,6 +2792,7 @@ class Engine:
                     attempts[idx] = attempts.get(idx, 0) + 1
                     requeued = True
                     burst_streak += 1
+                    burst_requeues += 1
                     burst_wait = min(20.0, 5.0 + 5.0 * burst_streak)
                     entry.update({"status": "pending", "score": None, "rank": None, "metrics": {},
                                   "probes": [], "error": "повтор после всплеска сети"})
@@ -2880,6 +2914,22 @@ class Engine:
                     self._apply_official_orchestra(reason="tune")
                 else:
                     self.add_log("err", "Ни одна стратегия не прошла тестирование")
+            try:
+                if self.analytics is not None:
+                    top = sorted([r for r in results if r.get("status") == "done" and r.get("score") is not None],
+                                 key=lambda r: (r.get("rank") if r.get("rank") is not None else -1e9), reverse=True)[:5]
+                    tst = self.state["tuning"]
+                    self.analytics.track("tuning_finished", reason=reason, cancelled=bool(cancelled),
+                                         total=len(cands),
+                                         tested=sum(1 for r in results if r.get("status") == "done"),
+                                         invalid=sum(1 for r in results if r.get("status") == "invalid"),
+                                         best_id=(best or {}).get("id") or "", best_score=(best or {}).get("score"),
+                                         applied_id=self.state["status"].get("active_id") or "",
+                                         burst_requeues=burst_requeues,
+                                         duration_s=round(float(tst.get("finished_at") or 0) - float(tst.get("started_at") or 0), 1),
+                                         top=[{"id": r.get("id"), "score": r.get("score"), "rank": r.get("rank")} for r in top])
+            except Exception:
+                pass
             self._persist()
 
     # ---------- orchestrator (собственный движок ZapTune) ----------
@@ -3219,6 +3269,12 @@ class Engine:
         self.add_log("ok", f"Активная стратегия: «Оркестратор Zapret (официальный)»{suffix}")
         if ports:
             self.add_log("info", f"Оркестратор: UDP-порт(ы) VPN {', '.join(str(p) for p in ports)} исключены из перехвата winws2")
+        try:
+            if self.analytics is not None:
+                self.analytics.track("strategy_applied", id="orchestra", reason=reason, engine_mode="orchestrator",
+                                     score=baseline)
+        except Exception:
+            pass
         self._persist()
         return True, ""
 
@@ -3246,6 +3302,11 @@ class Engine:
             self.update_progress = {"running": True, "stage": f"Подготовка обновления {tag}…", "percent": 0,
                                     "downloaded": 0, "total": 0, "message": "", "error": "", "version": tag}
         self.add_log("info", f"Обновление: начинаю загрузку версии {tag}…")
+        try:
+            if self.analytics is not None:
+                self.analytics.track("update_started", to=tag, **{"from": APP_VERSION})
+        except Exception:
+            pass
         threading.Thread(target=self._update_worker, args=(repo, tag), daemon=True,
                          name="zaptune-update").start()
         return True, ""
@@ -3937,6 +3998,13 @@ class Engine:
                       " (оркестратор)" if reason == "orchestrator" else " (при запуске)" if reason == "startup" else
                       " (обновление фильтров VPN)" if reason == "vpn" else
                       " (лучше работающей — подбор продолжается)" if reason == "live" else ""))
+        try:
+            if self.analytics is not None:
+                lr = self.state["monitor"].get("last_result") or {}
+                self.analytics.track("strategy_applied", id=cid, reason=reason, engine_mode="winws2",
+                                     score=baseline, active_score=lr.get("score"), crit_fail=lr.get("crit_fail"))
+        except Exception:
+            pass
         self._persist()
         return True, ""
 
@@ -4159,6 +4227,16 @@ class Engine:
                     self._orch_journal("locked", id=active, score=sc["score"])
                     self.add_log("ok", f"Оркестратор Zapret: канал в норме (оценка {sc['score']})")
             if bad:
+                try:
+                    if self.analytics is not None:
+                        self.analytics.track("monitor_degraded", engine_mode=settings.get("engine_mode") or "winws2",
+                                             score=sc.get("score"), crit_fail=sc.get("crit_fail"),
+                                             normal_fail=sc.get("normal_fail"), voice_fail=sc.get("voice_fail"),
+                                             worst_ttfb=sc.get("worst_ttfb"), slow_pen=sc.get("slow_pen"),
+                                             failed_ids=[p.get("id") for p in probes if not p.get("ok")][:12],
+                                             consecutive=consecutive)
+                except Exception:
+                    pass
                 self.add_log("warn", f"Мониторинг: деградация ({'; '.join(bad_reasons)}) [{consecutive}/2]")
                 if consecutive == 1 and settings.get("auto_retune", True):
                     if orch_mode:
@@ -4221,9 +4299,30 @@ class Engine:
             self._persist()
 
     # ---------- settings ----------
+    # ---------- аналитика (анонимная, opt-in) ----------
+    def analytics_status(self) -> dict:
+        try:
+            return self.analytics.status() if self.analytics is not None else {"consent": "unknown"}
+        except Exception:
+            return {"consent": "unknown"}
+
+    def analytics_set_consent(self, choice: str):
+        if self.analytics is None:
+            return False, "Аналитика недоступна"
+        return self.analytics.set_consent(choice)
+
+    def analytics_flush(self):
+        if self.analytics is None:
+            return False, "Аналитика недоступна"
+        return self.analytics.flush(force=True)
+
     def update_settings(self, patch: dict):
+        new_analytics_url = None
         with self.lock:
             s = self.state["settings"]
+            if "analytics_url" in patch:
+                new_analytics_url = str(patch.get("analytics_url") or "").strip()[:500]
+                s["analytics_url"] = new_analytics_url
             if "monitor_interval" in patch:
                 try:
                     s["monitor_interval"] = int(clamp(int(patch["monitor_interval"]), 15, 600))
@@ -4242,6 +4341,12 @@ class Engine:
             if "voice_guard" in patch:
                 s["voice_guard"] = bool(patch["voice_guard"])
             new_mode = patch.get("engine_mode")
+        if new_analytics_url is not None:
+            try:
+                if self.analytics is not None:
+                    self.analytics.set_endpoint(new_analytics_url)
+            except Exception:
+                pass
         if new_mode in ("winws2", "orchestrator"):
             ok, err = self.set_engine_mode(new_mode)
             if not ok:

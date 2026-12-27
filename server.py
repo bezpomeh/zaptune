@@ -182,6 +182,9 @@ class Handler(BaseHTTPRequestHandler):
                 eng.dns.refresh()
                 self._json(eng.dns.snapshot())
                 return
+            if path == "/api/analytics":
+                self._json(eng.analytics_status())
+                return
             if path == "/api/dns/log":
                 self._json({"log_tail": eng.dns.dnscrypt_log_tail(80)})
                 return
@@ -238,6 +241,14 @@ class Handler(BaseHTTPRequestHandler):
                 ok, err = eng.update_settings(body)
                 self._json({"ok": ok, "error": err})
                 return
+            if path == "/api/analytics/consent":
+                ok, err = eng.analytics_set_consent(str(body.get("choice") or ""))
+                self._json({"ok": ok, "error": err, "status": eng.analytics_status()})
+                return
+            if path == "/api/analytics/flush":
+                ok, err = eng.analytics_flush()
+                self._json({"ok": ok, "error": "" if ok else err, "message": err, "status": eng.analytics_status()})
+                return
             if path == "/api/kill_official":
                 ok, err = eng.kill_official()
                 self._json({"ok": ok, "error": err})
@@ -274,6 +285,12 @@ class Handler(BaseHTTPRequestHandler):
                     custom_servers=body.get("custom_servers"),
                     encrypted=body.get("encrypted"),
                 )
+                try:
+                    if eng.analytics is not None:
+                        eng.analytics.track("dns_applied", provider=str(eng.dns.config.get("provider") or ""),
+                                            encrypted=bool(eng.dns.config.get("encrypted")), ok=bool(ok))
+                except Exception:
+                    pass
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/dns/restore":

@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.4.20</div>
+      <div class="version" id="version-label">v1.5.0</div>
     </div>
   </aside>
 
@@ -721,6 +721,26 @@
               <label class="switch"><input type="checkbox" id="autostart-toggle"><span class="slider"></span></label>
             </div>
             <div class="warp-row"><span>Команда задачи</span><span class="muted" id="autostart-cmd">—</span></div>
+          </div>
+        </div>
+
+        <div class="card pad" id="analytics-card">
+          <div class="card-head">
+            <div><h3>Аналитика для улучшения ZapTune</h3><p class="card-sub">анонимная телеметрия — только по твоему согласию</p></div>
+            <span class="tag" id="analytics-tag">не спрашивали</span>
+          </div>
+          <p class="muted">Если разрешить, ZapTune будет отправлять разработчику обезличенные технические события: версию приложения и Windows, движок, id применённой стратегии и её оценку, id провалившихся проверок (без адресов сайтов), итоги автоподбора и обновлений. Не отправляются: посещённые сайты, пароли, токены, содержимое файлов и личные данные. Идентификатор установки — случайный, хранится только на этом ПК.</p>
+          <div class="warp-placeholder">
+            <div class="warp-row"><span>Отправлять анонимную статистику</span><label class="switch"><input type="checkbox" id="analytics-toggle"><span class="slider"></span></label></div>
+            <div class="warp-row"><span>Статус</span><span class="muted" id="analytics-status">—</span></div>
+            <div class="warp-row" id="analytics-prompt-row" hidden>
+              <span class="muted">Помогите улучшить ZapTune — разрешить отправку анонимной статистики?</span>
+              <span class="update-btns">
+                <button class="btn small primary" id="btn-analytics-yes">Разрешить</button>
+                <button class="btn small" id="btn-analytics-no">Не отправлять</button>
+              </span>
+            </div>
+            <div class="warp-row"><span class="muted small" id="analytics-install-id">—</span><button class="btn small" id="btn-analytics-flush">Отправить сейчас</button></div>
           </div>
         </div>
       </div>

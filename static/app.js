@@ -1268,6 +1268,28 @@
     else { auTag.className = "tag"; auTag.textContent = "выключена"; }
     $("autostart-cmd").textContent = au.command || (au.supported ? "—" : (au.error || "планировщик недоступен"));
 
+    // аналитика (анонимная, только по согласию)
+    const an = s.analytics || {};
+    const anConsent = an.consent || "unknown";
+    const anToggle = $("analytics-toggle");
+    if (anToggle) {
+      anToggle.checked = anConsent === "on";
+      anToggle.disabled = !s.status.can_control || !!ui.anBusy;
+      const anTag = $("analytics-tag");
+      if (anConsent === "on") { anTag.className = "tag ok"; anTag.textContent = "включена"; }
+      else if (anConsent === "off") { anTag.className = "tag"; anTag.textContent = "выключена"; }
+      else { anTag.className = "tag accent"; anTag.textContent = "не спрашивали"; }
+      $("analytics-prompt-row").hidden = anConsent !== "unknown";
+      let stxt = `ожидает ${an.queued || 0} · отправлено ${an.sent_events || 0}`;
+      if (an.last_sent) stxt += ` · последняя отправка ${fmtTime(an.last_sent)}`;
+      if (anConsent === "on" && !an.endpoint_set) stxt += " · адрес коллектора не настроен (события ждут)";
+      if (anConsent === "on" && an.endpoint_host) stxt += ` · коллектор: ${an.endpoint_host}`;
+      if (an.last_error) stxt += ` · ошибка: ${an.last_error}`;
+      $("analytics-status").textContent = stxt;
+      $("analytics-install-id").textContent = an.install_id ? `ID установки: ${an.install_id}` : "";
+      $("btn-analytics-flush").disabled = anConsent !== "on" || !an.endpoint_set || !(an.queued > 0) || !!ui.anBusy;
+    }
+
     // движок и автозапуск запрета
     const engSel = $("set-engine");
     const mode = s.settings.engine_mode || "winws2";
@@ -1620,6 +1642,33 @@
       const j = await api("/api/autostart", { enabled: want });
       ui.autoBusy = false;
       if (j.ok) toast(want ? "Автозагрузка включена: ZapTune будет запускаться при входе в Windows" : "Автозагрузка выключена", "ok");
+      refresh(true);
+    });
+
+    // ---- Аналитика (анонимная, только по согласию) ----
+    const setAnalytics = async (choice, msg) => {
+      ui.anBusy = true;
+      const j = await api("/api/analytics/consent", { choice });
+      ui.anBusy = false;
+      if (j.ok) toast(msg, "ok");
+      else toast(j.error || "Не удалось изменить настройку аналитики", "err");
+      refresh(true);
+    };
+    const anT = $("analytics-toggle");
+    if (anT) anT.addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      await setAnalytics(on ? "on" : "off", on ? "Аналитика включена: отправляются только обезличенные технические события" : "Аналитика выключена, накопленная очередь очищена");
+    });
+    const anYes = $("btn-analytics-yes");
+    if (anYes) anYes.addEventListener("click", () => setAnalytics("on", "Спасибо! Анонимная аналитика включена"));
+    const anNo = $("btn-analytics-no");
+    if (anNo) anNo.addEventListener("click", () => setAnalytics("off", "Хорошо, аналитика выключена"));
+    const anFl = $("btn-analytics-flush");
+    if (anFl) anFl.addEventListener("click", async () => {
+      ui.anBusy = true;
+      const j = await api("/api/analytics/flush");
+      ui.anBusy = false;
+      toast(j.ok ? ("Аналитика: " + (j.message || "отправлено")) : ("Аналитика: " + (j.error || "не отправлено")), j.ok ? "ok" : "err");
       refresh(true);
     });
 
