@@ -35,9 +35,15 @@ import uuid
 from pathlib import Path
 
 SCHEMA = 1
-DEFAULT_ENDPOINT = ""  # например: "https://analytics.example.org/collect"
+DEFAULT_ENDPOINT = ""  # HTTP-коллектор (необязательно), например: "https://analytics.example.org/collect"
+# Внешний анонимный приёмник по умолчанию: публичный MQTT-брокер (retained-сообщения).
+# События забирает GitHub Actions (.github/workflows/analytics-collect.yml) и складывает в репозиторий
+# (ветка main, папка analytics/data) — на ПК пользователя ничего не хранится и не крутится.
+DEFAULT_MQTT_HOST = "broker.hivemq.com"
+DEFAULT_MQTT_PORT = 8883
+DEFAULT_MQTT_TOPIC = "zaptune/analytics/k7m2x9q4v1"
 MAX_QUEUE = 300
-BATCH_SIZE = 100
+BATCH_SIZE = 25
 FLUSH_INTERVAL = 900.0  # 15 минут
 _SENSITIVE_KEYS = ("password", "passwd", "token", "secret", "cookie", "auth", "email", "url", "host",
                    "domain", "path", "file", "login", "user", "ip", "sni")
@@ -156,6 +162,30 @@ class AnalyticsManager:
             ep = os.environ.get("ZAPTUNE_ANALYTICS_URL", "").strip() or str(self.data.get("endpoint") or "").strip()
             return ep or DEFAULT_ENDPOINT
 
+    def mqtt_config(self) -> tuple:
+        """(host, port, topic_base, tls) для внешнего MQTT-приёмника."""
+        try:
+            port = int(os.environ.get("ZAPTUNE_ANALYTICS_MQTT_PORT") or DEFAULT_MQTT_PORT)
+        except Exception:
+            port = DEFAULT_MQTT_PORT
+        host = os.environ.get("ZAPTUNE_ANALYTICS_MQTT_HOST", "").strip() or DEFAULT_MQTT_HOST
+        topic = os.environ.get("ZAPTUNE_ANALYTICS_MQTT_TOPIC", "").strip() or str(self.data.get("mqtt_topic") or "").strip() or DEFAULT_MQTT_TOPIC
+        return host, port, topic.rstrip("/"), True
+
+    def transport(self) -> tuple:
+        """(kind, host) — куда уходят события: http / mqtt / ('', '')."""
+        ep = self.endpoint()
+        if ep:
+            try:
+                from urllib.parse import urlsplit
+                return "http", (urlsplit(ep).hostname or "")
+            except Exception:
+                return "http", ""
+        host, _port, topic, _tls = self.mqtt_config()
+        if host and topic:
+            return "mqtt", host
+        return "", ""
+
     def set_endpoint(self, url: str):
         url = str(url or "").strip()[:500]
         with self._lock:
@@ -221,20 +251,7 @@ class AnalyticsManager:
         except Exception:
             return False
 
-    def flush(self, force: bool = False, timeout: float = 10.0) -> tuple:
-        """Отправить накопленную очередь на коллектор. → (ok, message)."""
-        with self._lock:
-            if self.data.get("consent") != "on":
-                return False, "Отправка аналитики не разрешена"
-            ep = self.endpoint()
-            if not ep:
-                return False, "Адрес коллектора аналитики не задан"
-            q = self.data.get("queue") or []
-            if not q:
-                return True, "Нечего отправлять"
-            if not force and time.time() - float(self.data.get("last_error_at") or 0) < 60.0:
-                return False, "Повтор после ошибки — позже"
-            batch = copy.deepcopy(q[:BATCH_SIZE])
+    def _flush_http(self, batch: list, timeout: float) -> tuple:
         payload = {
             "schema": SCHEMA,
             "app": "ZapTune",
@@ -244,20 +261,96 @@ class AnalyticsManager:
             "events": batch,
         }
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        req = urllib.request.Request(ep, data=body, method="POST", headers={
+        req = urllib.request.Request(self.endpoint(), data=body, method="POST", headers={
             "Content-Type": "application/json; charset=utf-8",
             "User-Agent": f"ZapTune/{self.app_version}",
         })
-        err = ""
-        ok = False
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 code = int(getattr(resp, "status", 200) or 200)
                 ok = 200 <= code < 300
-                if not ok:
-                    err = f"HTTP {code}"
+                return ok, ("" if ok else f"HTTP {code}")
         except Exception as e:  # noqa: BLE001
-            err = (type(e).__name__ + ": " + str(e))[:120]
+            return False, (type(e).__name__ + ": " + str(e))[:120]
+
+    def _flush_mqtt(self, batch: list, timeout: float) -> tuple:
+        """Опубликовать пачку событий в MQTT-приёмник (retained, QoS 1, TLS). Каждое сообщение ≤ ~1800 Б."""
+        try:
+            import paho.mqtt.client as mqtt
+        except Exception:
+            return False, "модуль paho-mqtt не установлен"
+        host, port, topic_base, use_tls = self.mqtt_config()
+        inst = self.data.get("install_id") or ""
+        bid = uuid.uuid4().hex[:12]
+        # режем пачку на сообщения по размеру JSON
+        chunks = []
+        cur = []
+        cur_len = 0
+        for ev in batch:
+            s = len(json.dumps(ev, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            if cur and cur_len + s > 1600:
+                chunks.append(cur)
+                cur, cur_len = [], 0
+            cur.append(ev)
+            cur_len += s + 1
+        if cur:
+            chunks.append(cur)
+        ok = True
+        err = ""
+        client = None
+        try:
+            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="zt-" + uuid.uuid4().hex[:12],
+                                 protocol=mqtt.MQTTv311)
+            if use_tls:
+                client.tls_set()
+            client.connect(host, port, keepalive=25)
+            client.loop_start()
+            per = max(3.0, float(timeout) / max(1, len(chunks)) + 2.0)
+            for i, ch in enumerate(chunks):
+                payload = {"schema": SCHEMA, "app": "ZapTune", "app_version": self.app_version,
+                           "install_id": inst, "sent_at": round(time.time(), 3),
+                           "chunk": i + 1, "chunks": len(chunks), "events": ch}
+                data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                topic = f"{topic_base}/{inst[:8]}/{bid}-{i}"
+                info = client.publish(topic, data, qos=1, retain=True)
+                info.wait_for_publish(timeout=per)
+                if not info.is_published():
+                    ok, err = False, "MQTT: сообщение не опубликовано (таймаут)"
+                    break
+        except Exception as e:  # noqa: BLE001
+            ok, err = False, ("MQTT: " + type(e).__name__ + (": " + str(e) if str(e) else ""))[:110]
+        finally:
+            if client is not None:
+                try:
+                    client.loop_stop()
+                except Exception:
+                    pass
+                try:
+                    client.disconnect()
+                except Exception:
+                    pass
+        if ok:
+            return True, "отправлено событий: " + str(len(batch)) + " (MQTT)"
+        return False, err
+
+    def flush(self, force: bool = False, timeout: float = 10.0) -> tuple:
+        """Отправить накопленную очередь на коллектор. → (ok, message)."""
+        with self._lock:
+            if self.data.get("consent") != "on":
+                return False, "Отправка аналитики не разрешена"
+            kind, _host = self.transport()
+            if not kind:
+                return False, "Адрес коллектора аналитики не задан"
+            q = self.data.get("queue") or []
+            if not q:
+                return True, "Нечего отправлять"
+            if not force and time.time() - float(self.data.get("last_error_at") or 0) < 60.0:
+                return False, "Повтор после ошибки — позже"
+            batch = copy.deepcopy(q[:BATCH_SIZE])
+        if kind == "http":
+            ok, err = self._flush_http(batch, timeout)
+        else:
+            ok, err = self._flush_mqtt(batch, timeout)
         with self._lock:
             if ok:
                 ids = {e.get("id") for e in batch}
@@ -271,23 +364,17 @@ class AnalyticsManager:
                 self.data["last_error"] = err
                 self.data["last_error_at"] = time.time()
             self._save()
-        return ok, ("отправлено событий: " + str(len(batch))) if ok else err
+        return ok, (("отправлено событий: " + str(len(batch))) if ok else err)
 
     def status(self) -> dict:
         with self._lock:
             q = self.data.get("queue") or []
-            ep = self.endpoint()
-            host = ""
-            try:
-                if ep:
-                    from urllib.parse import urlsplit
-                    host = urlsplit(ep).hostname or ""
-            except Exception:
-                host = ""
+            kind, host = self.transport()
             return {
                 "consent": self.data.get("consent") or "unknown",
                 "install_id": self.data.get("install_id") or "",
-                "endpoint_set": bool(ep),
+                "endpoint_set": bool(kind),
+                "transport": kind,
                 "endpoint_host": host,
                 "queued": len(q),
                 "sent_events": int(self.data.get("sent_events") or 0),
@@ -311,7 +398,7 @@ class AnalyticsManager:
             return
         while not self._stop.is_set():
             try:
-                if self.consent() == "on" and self.endpoint():
+                if self.consent() == "on" and self.transport()[0]:
                     ok, _ = self.flush(force=False)
                     if ok:
                         pass
@@ -324,8 +411,8 @@ class AnalyticsManager:
         self._stop.set()
         self._wake.set()
         try:
-            if self.consent() == "on" and self.endpoint() and (self.data.get("queue") or []):
-                self.flush(force=True, timeout=3.0)
+            if self.consent() == "on" and self.transport()[0] and (self.data.get("queue") or []):
+                self.flush(force=True, timeout=4.0)
         except Exception:
             pass
         self._save()

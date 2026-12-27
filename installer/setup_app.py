@@ -135,7 +135,7 @@ def _kill_old(target: Path, log):
                                                   headers={"Content-Type": "application/json"}, method="POST")
                     urllib.request.urlopen(req2, timeout=5).read()
                     log(f"Остановлен работающий ZapTune на порту {p}")
-                    time.sleep(1.5)
+                    time.sleep(2.5)
         except Exception:
             pass
     # добиваем процессы, запущенные именно из целевой папки
@@ -143,7 +143,30 @@ def _kill_old(target: Path, log):
     ps = ("$t='%s'; Get-Process -Name ZapTune -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.ToLower().StartsWith($t) } | "
           "ForEach-Object { try { $_.Kill() } catch {} }" % tgt)
     _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps], timeout=20)
-    time.sleep(0.4)
+    # ждём, пока старый экземпляр реально отпустит порт (иначе новый решит, что ZapTune уже запущен)
+    if port:
+        import socket as _sock
+        for _ in range(40):
+            busy = False
+            try:
+                _s = _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM)
+                _s.settimeout(0.25)
+                try:
+                    _s.connect(("127.0.0.1", int(port)))
+                    busy = True
+                except Exception:
+                    busy = False
+                finally:
+                    try:
+                        _s.close()
+                    except Exception:
+                        pass
+            except Exception:
+                busy = False
+            if not busy:
+                break
+            time.sleep(0.25)
+    time.sleep(0.5)
 
 
 def desktop_dir() -> Path:
@@ -288,7 +311,9 @@ def do_install(target: Path, opts: dict, log) -> tuple:
     if opts.get("launch", True):
         try:
             log("Запуск ZapTune…")
-            subprocess.Popen([str(exe)], cwd=str(target))
+            _flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            subprocess.Popen([str(exe)], cwd=str(target), creationflags=_flags, close_fds=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:  # noqa: BLE001
             log(f"Не удалось запустить ZapTune: {e}")
     return True, msg

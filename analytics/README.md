@@ -4,6 +4,22 @@
 согласия пользователя** (Настройки → «Аналитика для улучшения ZapTune» → «Разрешить»/«Не отправлять»).
 Без согласия события не собираются и не хранятся; при выключении очередь очищается.
 
+## Как это работает по умолчанию (без своего сервера)
+
+1. ZapTune (при согласии пользователя) публикует обезличенные события в публичный MQTT-брокер
+   `broker.hivemq.com:8883` (TLS, QoS 1, retained) в приватный топик `zaptune/analytics/k7m2x9q4v1/...`
+   (адрес и топик — константы `DEFAULT_MQTT_*` в `analytics.py`, переопределяются
+   `ZAPTUNE_ANALYTICS_MQTT_HOST/PORT/TOPIC` или полем `mqtt_topic` в `data/analytics.json`).
+2. GitHub Actions workflow `.github/workflows/analytics-collect.yml` каждые 30 минут запускает
+   `analytics/collect_mqtt.py`: забирает retained-сообщения, очищает их на брокере, дописывает новые
+   события (дедупликация по id) в `analytics/data/events.jsonl` и обновляет `analytics/data/report.txt`
+   и `report.json` в репозитории `bezpomeh/zaptune` (ветка main).
+3. На ПК пользователя не работает никакой сервер/коллектор: только опциональная отправка пакетов в MQTT.
+
+Отчёт всегда доступен на GitHub: `analytics/data/report.txt` в репозитории.
+Если задан HTTP-коллектор (`endpoint`/`ZAPTUNE_ANALYTICS_URL`/`analytics_url`), используется он
+(см. раздел «Коллектор» ниже), MQTT при этом не используется.
+
 ## Что отправляется
 | событие | поля |
 |---|---|

@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -3311,6 +3311,37 @@ class Engine:
                          name="zaptune-update").start()
         return True, ""
 
+    def _start_update_watchdog(self, installer_pid: int):
+        """Detached-сторож самообновления: ждёт завершения установщика и, если ZapTune не был
+        запущен сам, стартует C:\\ZapTune\\ZapTune.exe. Пишет шаги в data\\update_install.log."""
+        import tempfile as _tf
+        # каталог %TEMP%\opencode может отсутствовать — пишем скрипт в data
+        ps = DATA_DIR / "update_relaunch.ps1"
+        log = DATA_DIR / "update_install.log"
+        script = r"""param([int]$InstallerPid, [string]$Target, [string]$Log)
+$ErrorActionPreference = 'SilentlyContinue'
+function Say([string]$m) { try { Add-Content -Path $Log -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] watchdog: " + $m) -Encoding UTF8 } catch {} }
+try { $p = Get-Process -Id $InstallerPid; if ($p) { [void]$p.WaitForExit(300000) } } catch {}
+Say "installer exited (pid=$InstallerPid)"
+Start-Sleep -Seconds 2
+function Get-ZT { Get-Process -Name ZapTune -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.ToLower().StartsWith($Target.ToLower()) } }
+$exe = Join-Path $Target 'ZapTune.exe'
+# установщик сам пытается запустить ZapTune — ждём появления процесса до 12 с, чтобы не запустить второй
+for ($i = 0; $i -lt 24; $i++) {
+  if (Get-ZT) { Say "ZapTune is already starting (installer launch)"; exit 0 }
+  Start-Sleep -Milliseconds 500
+}
+if (Test-Path $exe) {
+  try { Start-Process -FilePath $exe -WorkingDirectory $Target | Out-Null; Say "ZapTune restarted by watchdog" } catch { Say ("start failed: " + $_.Exception.Message) }
+}
+"""
+        ps.write_text(script, encoding="utf-8")
+        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+                          "-ExecutionPolicy", "Bypass", "-File", str(ps),
+                          "-InstallerPid", str(int(installer_pid)), "-Target", str(APP_DIR), "-Log", str(log)],
+                         creationflags=0x08000000, close_fds=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def _update_worker(self, repo: str, tag: str):
         import tempfile as _tf
         try:
@@ -3361,10 +3392,17 @@ class Engine:
                 size_mb = dest.stat().st_size / 1048576.0
             except Exception:
                 size_mb = 0
-            args = [str(dest), "--silent", "--target", str(APP_DIR)]
+            args = [str(dest), "--silent", "--target", str(APP_DIR),
+                    "--log", str(DATA_DIR / "update_install.log")]
             try:
                 if not bool(self.autostart.status(force=True).get("exists")):
                     args.append("--no-autostart")
+            except Exception:
+                pass
+            # флаг для нового экземпляра: идёт самообновление (старый процесс может ещё держать порт)
+            try:
+                DATA_DIR.mkdir(parents=True, exist_ok=True)
+                (DATA_DIR / "update_pending.flag").write_text(str(time.time()), encoding="utf-8")
             except Exception:
                 pass
             self._set_update_progress(stage="Остановка ZapTune и установка обновления…", percent=100)
@@ -3380,6 +3418,11 @@ class Engine:
             time.sleep(0.5)
             flags = 0x08000000 if os.name == "nt" else 0
             proc = subprocess.Popen(args, cwd=str(dest.parent), creationflags=flags)
+            # сторож перезапуска: если установщик завершился, а ZapTune так и не поднялся — запускаем его сами
+            try:
+                self._start_update_watchdog(proc.pid)
+            except Exception:
+                pass
             try:
                 rc = proc.wait(timeout=240)
             except Exception:

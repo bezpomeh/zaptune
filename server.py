@@ -529,6 +529,24 @@ def main():
                     pass
         except Exception:
             pass
+    # после самообновления старый экземпляр может ещё пару секунд держать порт: если идёт установка
+    # (update_pending.flag), ждём освобождения порта, а не выходим как «уже запущен»
+    upd_flag = DATA_DIR / "update_pending.flag"
+    upd_pending = False
+    try:
+        if upd_flag.is_file():
+            upd_pending = (time.time() - upd_flag.stat().st_mtime) < 900.0
+    except Exception:
+        upd_pending = False
+    if upd_pending and existing_instance(args.port):
+        deadline = time.time() + 15.0
+        while time.time() < deadline and existing_instance(args.port):
+            time.sleep(0.3)
+    try:
+        if upd_flag.is_file():
+            upd_flag.unlink()
+    except Exception:
+        pass
     # уже запущенный экземпляр именно на этом порту? Просто показываем его окно.
     if existing_instance(args.port):
         log_msg(f"{APP_NAME} уже запущен: http://127.0.0.1:{args.port}/")
