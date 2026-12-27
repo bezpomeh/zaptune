@@ -6,11 +6,15 @@
 tcp_other; внутри профилей — десятки стратегий с тегами strategy=/stier= и встроенная
 в winws2.exe функция orchestra), переписываем пути на папку ZapTune и вносим исправления:
 
-  * Roblox — отдельные проверенные профили ПЕРЕД профилями оркестратора: TCP
-    (hostfakesplit с tcp_md5, lists/roblox.txt) и UDP (fake stun_pat, lists/ipset-roblox.txt),
-    ровно как в рабочем пресете «by tryapochka v3 (optimized)». В официальном оркестраторе
-    Roblox грузился медленно (TLS-обучение на каждый хост + подсказка unknown с send+drop
-    для подсети Roblox 128.116.13.0/24);
+  * Roblox — БЕЗ десинка (pass) и вне обучения оркестратора (whitelist): Roblox Player качает
+    скины/GUI/ассеты с fts.rbxcdn.com по HTTP/3 (QUIC, UDP 443) и HTTPS; десинк/перезапуски
+    рвут эти загрузки (в логах Roblox: ngtcp2 ERR_DRAINING, таймауты 60 с) и часть скинов
+    остаётся серой. В РФ Roblox сейчас не блокируется, поэтому пропускаем как есть;
+  * Discord (TCP/HTTPS: discord.com, gateway.discord.gg, discordapp.net, discordcdn.com и др.) —
+    вместо перебора стратегий оркестратора фиксированное проверенное правило из пресета
+    «by tryapochka v3»: hostfakesplit с host=ozon.ru, tcp_ts=-1000, tcp_md5, repeats=4.
+    Стратегии оркестратора вида hostfakesplit с tcp_ts=-600000 давали в Discord
+    ECONNRESET / EPROTO («The TLS handshake failed»);
   * голос Discord / STUN (STUN binding и discord_ip_discovery) — вместо перебора стратегий
     фиксированное правило из того же рабочего пресета: fake blobs stun_pat, repeats=4,
     первые 8 пакетов. Официальный оркестратор «назначал рабочими» стратегии для discord,
@@ -36,22 +40,39 @@ PASS_KEYS = ("unknown",)
 DATA_FILES = ("whitelist.txt", "hints.tsv", "hints.json", "skip-pass.txt", "site_apps.json",
               "closed-ips.txt", "redirects.json")
 
-# Roblox: проверенные правила из пресета «by tryapochka v3 (optimized)» (TCP-ассеты/сайты + UDP-серверы игр).
+# Roblox: пропускаем как есть (pass) — и TCP, и UDP (QUIC initial по SNI + ipset Roblox).
 # Ставятся ПЕРЕД профилями оркестратора: в winws2 применяется первый подходящий профиль.
+# Раньше здесь был hostfakesplit + fake stun_pat x10 на UDP — это ломало HTTP/3 загрузку
+# ассетов Roblox (серые скины/GUI). Плейсхолдеры {roblox_list} и {roblox_ipset} заменяются
+# в generate() на абсолютные пути lists/roblox.txt и lists/ipset-roblox.txt.
 ROBLOX_PROFILES = """--new
 --name=ZapTune_Roblox_TCP
 --filter-tcp=80,443-65535
---hostlist=lists/roblox.txt
---out-range=-d8
---payload=tls_client_hello
---lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-1000:tcp_md5:repeats=4
+--hostlist={roblox_list}
+--lua-desync=pass
+--new
+--name=ZapTune_Roblox_QUIC
+--filter-udp=443
+--hostlist={roblox_list}
+--payload=quic_initial
+--lua-desync=pass
 --new
 --name=ZapTune_Roblox_UDP
 --filter-udp=443-65535
---ipset=lists/ipset-roblox.txt
---out-range=-n8
---payload=all
---lua-desync=fake:blob=stun_pat:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all"""
+--ipset={roblox_ipset}
+--lua-desync=pass"""
+
+# Discord TCP/HTTPS: фиксированное проверенное правило из «by tryapochka v3» (hostfakesplit
+# с host=ozon.ru, tcp_ts=-1000, tcp_md5, repeats=4) — вместо обучения оркестратора, чьи
+# стратегии (stock_missing_199_tcp_16 и др.) рвали TLS-рукопожатия Discord (ECONNRESET/EPROTO).
+# {discord_list} заменяется в generate() на абсолютный путь lists/discord.txt.
+DISCORD_PROFILE = """--new
+--name=ZapTune_Discord_TLS
+--filter-tcp=80,443,1080,2053,2083,2087,2096,8443
+--hostlist={discord_list}
+--out-range=-d10
+--payload=tls_client_hello
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-1000:tcp_md5:repeats=4"""
 
 # Голос Discord и STUN: рабочее правило из «by tryapochka v3 (optimized)» —
 # только STUN / discord_ip_discovery, fake stun_pat x4, первые 8 пакетов; без перебора стратегий.
@@ -255,6 +276,33 @@ def ensure_data_files(tpl_dir: Path, work_dir: Path):
                 dst.write_text("# Orchestra whitelist\n127.0.0.1\nlocalhost\n", encoding="utf-8")
 
 
+def _extend_whitelist(wl_path: Path, lists: list):
+    """Дописать в whitelist оркестратора домены из наших списков (Discord, Roblox), чтобы
+    оркестратор не обучался на них (их обрабатывают фиксированные профили выше)."""
+    try:
+        cur = wl_path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        cur = ""
+    have = {l.strip().lower() for l in cur.splitlines() if l.strip()}
+    add = []
+    for lp in lists:
+        try:
+            for l in Path(lp).read_text(encoding="utf-8", errors="replace").splitlines():
+                d = l.strip().lower()
+                if d and not d.startswith("#") and d not in have and not any(ch.isspace() for ch in d):
+                    have.add(d)
+                    add.append(d)
+        except Exception:
+            continue
+    if add:
+        marker = "# ZapTune: Discord и Roblox — фиксированные правила выше, оркестратор не трогает"
+        block = (marker + "\n" + "\n".join(add)) if marker not in cur else "\n".join(add)
+        try:
+            wl_path.write_text(cur.rstrip("\n") + "\n" + block + "\n", encoding="utf-8", newline="\n")
+        except Exception:
+            pass
+
+
 def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=None) -> tuple:
     """Сгенерировать orchestra.runtime.txt для ZapTune. → (Path | None, error)."""
     tpl = Path(tpl_dir) / "orchestra.runtime.txt"
@@ -262,6 +310,8 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
         return None, "не найден шаблон orchestra.runtime.txt"
     work_dir = Path(work_dir)
     ensure_data_files(Path(tpl_dir), work_dir)
+    _extend_whitelist(work_dir / "whitelist.txt", [Path(zapret_dir) / "lists" / "discord.txt",
+                                                  Path(zapret_dir) / "lists" / "roblox.txt"])
     work_plain = _engine_path(work_dir)
     zap_plain = _engine_path(Path(zapret_dir))
     zap_esc = zap_plain.replace(":", "\\:")
@@ -300,10 +350,19 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
     # с пустым фильтром («Profile 1 (noname) has empty filter. Everything after this profile is
     # unreachable») и обход перестанет работать. Поэтому Roblox TCP идёт сразу после глобальных
     # строк, без ведущего «--new».
-    roblox = ROBLOX_PROFILES.split("\n")
+    lists_abs = zap_plain.rstrip("/") + "/lists"
+    roblox_txt = ROBLOX_PROFILES.format(roblox_list=lists_abs + "/roblox.txt",
+                                        roblox_ipset=lists_abs + "/ipset-roblox.txt")
+    roblox = roblox_txt.split("\n")
     while roblox and roblox[0].strip() == "--new":
         roblox.pop(0)
     out.extend(roblox)
+    discord_txt = DISCORD_PROFILE.format(discord_list=lists_abs + "/discord.txt")
+    discord = discord_txt.split("\n")
+    while discord and discord[0].strip() == "--new":
+        discord.pop(0)
+    out.append("--new")
+    out.extend(discord)
     voice = VOICE_PROFILE.split("\n")
     if not voice or voice[0].strip() != "--new":
         voice.insert(0, "--new")

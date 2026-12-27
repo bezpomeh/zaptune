@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.13"
+APP_VERSION = "1.4.14"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -219,6 +219,9 @@ FULL_PROBES = [
     _tcp("vk", "VK", "https://vk.com/", "normal", True, 0.8),
     _tcp("ozon", "Ozon", "https://www.ozon.ru/", "normal", True, 0.8),
     _tcp("mailru", "Mail.ru", "https://mail.ru/", "normal", True, 0.6),
+    _tcp("gosuslugi", "Госуслуги", "https://www.gosuslugi.ru/", "normal", False, 0.6),
+    _tcp("ok", "OK.ru", "https://ok.ru/", "normal", False, 0.6),
+    _tcp("dzen", "Дзен", "https://dzen.ru/", "normal", False, 0.6),
     _stun("stun_cf", "Голос/UDP (Cloudflare STUN)", "stun.cloudflare.com", 3478, "voice", True, 1.5),
     _stun("stun_sipnet", "Голос/UDP (резерв, SIPNET)", "stun.sipnet.ru", 3478, "voice", False, 0.8),
 ]
@@ -1005,6 +1008,16 @@ def score_results(results: list) -> dict:
     normal_fail = sum(1 for r in results if r["category"] == "normal" and not r["ok"])
 
     lat_pen = clamp((avg_ttfb - 450.0) / 80.0, 0.0, 12.0)
+    # Медленные ответы отдельных сайтов (в т.ч. рунета): средний TTFB их «съедает», поэтому
+    # штрафуем каждую пробу с TTFB > 1.2 с — стратегия «100 здоровая, но сайт думает 10 секунд»
+    # больше не получает высший балл.
+    slow_items = [(float(r.get("ttfb_ms")), r.get("id"), r.get("name"))
+                  for r in results
+                  if r.get("ok") and r.get("ttfb_ms") is not None
+                  and r.get("type") in ("tcp", "ws", "rbxcontent") and float(r.get("ttfb_ms")) > 1200.0]
+    slow_pen = min(18.0, sum(min(9.0, (t - 1000.0) / 250.0) for t, _, _ in slow_items))
+    worst_ttfb = max([float(r.get("ttfb_ms")) for r in results
+                      if r.get("ttfb_ms") is not None and r.get("type") in ("tcp", "ws", "rbxcontent")] or [0.0])
     voice_pen = 0.0
     if voice:
         if voice_loss > 0:
@@ -1014,12 +1027,13 @@ def score_results(results: list) -> dict:
         voice_pen += voice_fail * 5.0
     normal_pen = normal_fail * 12.0
 
-    score = clamp(health - lat_pen - voice_pen - normal_pen, 0.0, 100.0)
+    score = clamp(health - lat_pen - slow_pen - voice_pen - normal_pen, 0.0, 100.0)
     rank = score - crit_fail * 18.0 - normal_fail * 10.0 - voice_fail * 8.0
     return {
         "score": round(score, 1),
         "health": round(health, 1),
         "avg_ttfb": round(avg_ttfb, 1),
+        "worst_ttfb": round(worst_ttfb, 1),
         "voice_rtt": round(voice_rtt, 1) if voice_rtt is not None else None,
         "voice_loss": round(voice_loss, 3),
         "crit_fail": crit_fail,
@@ -1028,6 +1042,7 @@ def score_results(results: list) -> dict:
         "ok_count": sum(1 for r in results if r["ok"]),
         "total": len(results),
         "lat_pen": round(lat_pen, 1),
+        "slow_pen": round(slow_pen, 1),
         "voice_pen": round(voice_pen, 1),
         "normal_pen": round(normal_pen, 1),
         "rank": round(rank, 1),
@@ -2374,8 +2389,14 @@ class Engine:
                             sc = score_results(probes)
                             entry.update({"status": "done", "score": sc["score"], "rank": sc["rank"],
                                           "metrics": sc, "probes": probes})
+                            slow_names = sorted([(float(r.get("ttfb_ms")), r.get("name") or r.get("id"))
+                                                 for r in probes
+                                                 if r.get("ok") and r.get("ttfb_ms") is not None
+                                                 and r.get("type") in ("tcp", "ws", "rbxcontent")
+                                                 and float(r.get("ttfb_ms")) > 1200.0], reverse=True)[:3]
+                            slow_txt = ("; медленно: " + ", ".join(f"{n} {t / 1000:.1f} с" for t, n in slow_names)) if slow_names else ""
                             self.add_log("info",
-                                         f"«{cand['name']}»: оценка {sc['score']}, провалов {sc['crit_fail']} крит./{sc['normal_fail']} обычн., голос {sc['voice_rtt'] or '—'} мс")
+                                         f"«{cand['name']}»: оценка {sc['score']}, провалов {sc['crit_fail']} крит./{sc['normal_fail']} обычн., голос {sc['voice_rtt'] or '—'} мс{slow_txt}")
                 except Exception as e:
                     entry.update({"status": "invalid", "error": str(e)[:300]})
                     self.add_log("err", f"Ошибка теста «{cand['name']}»: {e}")
