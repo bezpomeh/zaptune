@@ -1,2 +1,9 @@
 ﻿# Never leave this file empty
 domain.example.abc
+doubleclick.net
+googlesyndication.com
+googleadservices.com
+google-analytics.com
+googletagservices.com
+adservice.google.com
+2mdn.net

@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.19"
+APP_VERSION = "1.4.20"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1301,6 +1301,68 @@ def _insert_ru_udp_pass(args: list) -> list:
     return strip_udp_443_args(args)
 
 
+def _insert_other_sites_profile(args: list) -> list:
+    """Поставить hostlist-профиль «Мои сайты» (lists/other.txt, hostfakesplit) ПЕРЕД профилем
+    «Google TCP» (ipset-google, pass). Иначе заблокированные в РФ рекламные/трекерные домены на
+    Google-адресах (doubleclick, googlesyndication, … из other.txt) не десинкаются и висят по
+    8+ секунд — страницы зарубежных сайтов «думают» перед загрузкой."""
+    if any(a.strip() in ("--name=ZapTune_Other_Sites", "'--name=ZapTune_Other_Sites'") for a in args):
+        return args
+    gi = next((k for k, a in enumerate(args)
+               if a.strip() in ("--name=Google TCP", "'--name=Google TCP'")), None)
+    if gi is None:
+        return args
+    ni = gi
+    while ni > 0 and args[ni].strip() != "--new":
+        ni -= 1
+    if args[ni].strip() != "--new":
+        return args
+    block = ["--new", "--name=ZapTune_Other_Sites", "--filter-tcp=80,443-65535",
+             "--hostlist=lists/other.txt", "--out-range=-d10", "--payload=tls_client_hello",
+             "--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-1000:tcp_md5:repeats=4"]
+    return args[:ni] + block + args[ni:]
+
+
+def _neutralize_discord_udp_all(args: list) -> list:
+    """Профиль «Discord · UDP» с payload=all (fake stun_pat на все UDP-пакеты Discord, включая
+    медиа-поток WebRTC) заменяется на pass: голос и демонстрация экрана Discord идут по UDP
+    медиа-каналу, и лишние fake-пакеты в начале потока могут мешать screen share. STUN/ip-discovery
+    Discord обрабатывает отдельный фиксированный профиль «Голосовые звонки/чаты»."""
+    out = []
+    i = 0
+    n = len(args)
+    while i < n:
+        a = args[i]
+        if a.strip() == "--new":
+            j = i + 1
+            while j < n and args[j].strip() != "--new":
+                j += 1
+            blk = args[i + 1:j]
+            low_names = " ".join(x.lower() for x in blk if x.strip().startswith(("--name=", "'--name=")))
+            has_udp = any(x.strip().startswith("--filter-udp=") for x in blk)
+            has_all = any(x.strip() == "--payload=all" for x in blk)
+            if "discord" in low_names and has_udp and has_all:
+                new_blk = []
+                inserted = False
+                for x in blk:
+                    if x.strip().startswith("--lua-desync="):
+                        if not inserted:
+                            new_blk.append("--lua-desync=pass")
+                            inserted = True
+                        continue
+                    new_blk.append(x)
+                if not inserted:
+                    new_blk.append("--lua-desync=pass")
+                blk = new_blk
+            out.append(a)
+            out.extend(blk)
+            i = j
+        else:
+            out.append(a)
+            i += 1
+    return out
+
+
 def transform_preset(preset_path: Path, out_path: Path) -> Path:
     """Повторяет преобразование пресета в конфиг winws2, как это делает GUI."""
     text = preset_path.read_text(encoding="utf-8", errors="replace")
@@ -1312,6 +1374,8 @@ def transform_preset(preset_path: Path, out_path: Path) -> Path:
         if line.startswith("--name=") and (" " in line or any(ord(c) > 127 for c in line)):
             line = "'" + line + "'"
         out.append(line)
+    out = _insert_other_sites_profile(out)
+    out = _neutralize_discord_udp_all(out)
     out = strip_udp_443_args(out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
