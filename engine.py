@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.12"
+APP_VERSION = "1.4.13"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -944,7 +944,7 @@ class Prober:
         return res
 
 
-def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0) -> list:
+def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0, retries: int = 0) -> list:
     prober = prober or Prober()
 
     def one(spec):
@@ -961,6 +961,19 @@ def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0) -
     workers = min(10, max(4, len(probes_spec)))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         results = list(ex.map(one, probes_spec))
+    # Повтор провалившихся проб: одиночный таймаут TLS-рукопожатия (DPI/сеть) — ещё не сбой сервиса
+    # (Discord/YouTube при этом продолжают работать через уже открытые соединения). Повторяем через
+    # паузу: если повтор прошёл — берём его результат, иначе остаётся исходный провал.
+    for attempt in range(max(0, int(retries or 0))):
+        bad_idx = [i for i, r in enumerate(results) if not r.get("ok")]
+        if not bad_idx:
+            break
+        time.sleep(0.8 + 1.2 * attempt)
+        with ThreadPoolExecutor(max_workers=min(10, max(2, len(bad_idx)))) as ex:
+            again = list(ex.map(one, [probes_spec[i] for i in bad_idx]))
+        for i, r2 in zip(bad_idx, again):
+            if r2.get("ok"):
+                results[i] = r2
     return results
 
 
@@ -1502,6 +1515,35 @@ def detect_voice_call(max_age: float = 3.0) -> tuple:
             pass
     _voice_cache.update({"t": now, "active": active, "info": info})
     return active, info
+
+
+_GAME_CACHE = {"t": 0.0, "name": ""}
+# Игры, у которых перезапуск winws2 рвёт загрузку ресурсов: Roblox Player качает скины/GUI/ассеты
+# с fts.rbxcdn.com по HTTP/3 (QUIC, UDP 443) и HTTPS; смена стратегии/остановка winws2 посреди
+# загрузки оставляет запросы висеть (в логах Roblox: ngtcp2 ERR_DRAINING, timeout 60 с с 0 байт).
+_GAME_PROCESS_NAMES = {"robloxplayerbeta.exe": "Roblox"}
+
+
+def detect_running_game(max_age: float = 3.0) -> str:
+    """Имя запущенной игры, чувствительной к перезапускам winws2 (сейчас Roblox Player), или ''."""
+    now = time.time()
+    if now - _GAME_CACHE["t"] < max_age:
+        return _GAME_CACHE["name"]
+    name = ""
+    if psutil is not None:
+        try:
+            for p in psutil.process_iter(["name"]):
+                try:
+                    nm = (p.info.get("name") or "").lower()
+                except Exception:
+                    continue
+                if nm in _GAME_PROCESS_NAMES:
+                    name = _GAME_PROCESS_NAMES[nm]
+                    break
+        except Exception:
+            pass
+    _GAME_CACHE.update({"t": now, "name": name})
+    return name
 
 
 class Engine:
@@ -2069,6 +2111,11 @@ class Engine:
                     self.state["monitor"]["next_check"] = time.time() + 20.0
                     self._voice_deferred_log(reason=vreason)
                     return False, "отложено: активен звонок Discord"
+                gname = self.game_guard_name()
+                if gname:
+                    self.state["monitor"]["next_check"] = time.time() + 20.0
+                    self._game_deferred_log(gname)
+                    return False, "отложено: запущена игра"
             self.state["status"]["engine_off"] = False
             self._cancel_tuning.clear()
             self.state["tuning"] = {
@@ -2268,6 +2315,33 @@ class Engine:
                     # больше не нужен и только мешал бы оркестратору перезапусками winws2
                     self.add_log("info", "Подбор пресетов winws2 остановлен: движок переключён на официальный оркестратор Zapret")
                     break
+                gname = self.game_guard_name()
+                if gname:
+                    # Игра (Roblox) запущена: переключение кандидатов перезапускает winws2 и рвёт
+                    # загрузку скинов/GUI/ассетов (HTTP/3 QUIC и HTTPS к *.rbxcdn.com). Не трогаем
+                    # движок: держим лучшую применённую (или прежнюю активную) стратегию и ждём.
+                    if applied_id:
+                        if not self.simulate and not self.winws.is_running():
+                            r_ok, r_err = self._restore_candidate_engine(applied_id)
+                            if not r_ok:
+                                self.add_log("err", f"Не удалось запустить «{applied_id}» перед паузой для игры: {str(r_err)[:140]}")
+                            else:
+                                live_applied = True
+                        else:
+                            live_applied = True
+                    with self.lock:
+                        self.state["tuning"]["current_name"] = f"пауза: запущен {gname}"
+                    self._game_deferred_log(gname, paused=True)
+                    while (not self._cancel_tuning.is_set()
+                           and (self.state["settings"].get("engine_mode") or "winws2") == "winws2"
+                           and self.game_guard_name()):
+                        self._cancel_tuning.wait(2.0)
+                    with self.lock:
+                        self.state["tuning"]["current_name"] = cand["name"]
+                    if self._cancel_tuning.is_set():
+                        break
+                    if (self.state["settings"].get("engine_mode") or "winws2") != "winws2":
+                        break
                 with self.lock:
                     self.state["tuning"]["current_index"] = idx
                     self.state["tuning"]["current_name"] = cand["name"]
@@ -2291,7 +2365,7 @@ class Engine:
                             entry.update({"status": "invalid", "error": err[:300]})
                             self.add_log("err", f"Кандидат «{cand['name']}» не запустился: {err[:160]}")
                         else:
-                            probes = run_suite(FULL_PROBES, self._prober)
+                            probes = run_suite(FULL_PROBES, self._prober, retries=1)
                             with self._engine_lock:
                                 self.winws.stop_ours()
                             if self._cancel_tuning.is_set():
@@ -2875,6 +2949,25 @@ class Engine:
             self.state["monitor"]["voice_defer_log_at"] = now
         self.add_log("info", f"Обнаружен {reason or 'звонок Discord'} — автоматический перезапуск движка "
                              f"отложен до конца звонка (ручные действия доступны)")
+
+    def game_guard_name(self) -> str:
+        """Запущена ли игра, для которой перезапуск winws2 рвёт загрузку ресурсов (Roblox Player)."""
+        if self.simulate:
+            return "Roblox (симуляция)" if self.state["settings"].get("_sim_game") else ""
+        return detect_running_game()
+
+    def _game_deferred_log(self, name: str = "Roblox", paused: bool = False):
+        now = time.time()
+        with self.lock:
+            last = float(self.state["monitor"].get("game_defer_log_at") or 0)
+            if now - last < 60.0:
+                return
+            self.state["monitor"]["game_defer_log_at"] = now
+        if paused:
+            self.add_log("info", f"Запущен {name} — подбор приостановлен, чтобы не перезапускать winws2 и не рвать "
+                                 f"загрузку скинов/GUI/ассетов игры; активная стратегия продолжает работать")
+        else:
+            self.add_log("info", f"Запущен {name} — автоподбор отложен, чтобы не перезапускать winws2 во время игры")
 
     def start_engine(self):
         """Кнопка «Запустить движок»: применить активную (или v3_hybrid) стратегию и включить winws2."""
@@ -3466,7 +3559,7 @@ class Engine:
             if self.simulate:
                 probes = self._simulate_probes({"id": "diagnostic"})
             else:
-                probes = run_suite(FULL_PROBES, self._prober)
+                probes = run_suite(FULL_PROBES, self._prober, retries=1)
             sc = score_results(probes)
             with self.lock:
                 self.state["diagnostics"] = {"running": False, "at": time.time(),
@@ -3582,7 +3675,7 @@ class Engine:
                         if p["type"] == "stun":
                             p.update({"ok": False, "rtt_ms": None, "replies": 0, "loss": 1.0, "error": "нет ответа STUN"})
             else:
-                probes = run_suite(QUICK_PROBES, self._prober)
+                probes = run_suite(QUICK_PROBES, self._prober, retries=2)
             sc = score_results(probes)
             with self.lock:
                 mon = self.state["monitor"]
@@ -3599,6 +3692,12 @@ class Engine:
                 # провалы, уже принятые для активной стратегии (сервис не работает ни под одной стратегией —
                 # см. accepted_fail_ids), не считаем новой деградацией: иначе переподбор шёл бы по кругу
                 accepted = set(mon.get("accepted_fail_ids") or [])
+                # проба снова прошла — сервис работает, снимаем с неё статус «принятого провала»:
+                # если она сломается позже, это уже новая деградация
+                passed_now = {p.get("id") for p in probes if p.get("ok")}
+                if accepted & passed_now:
+                    accepted -= passed_now
+                    mon["accepted_fail_ids"] = sorted(accepted)
                 failed_new = [p for p in probes if not p.get("ok") and p.get("id") not in accepted]
                 crit_new = sum(1 for p in failed_new if p.get("critical"))
                 normal_new = sum(1 for p in failed_new if p.get("category") == "normal")
@@ -3680,6 +3779,15 @@ class Engine:
                         self.state["monitor"]["next_check"] = time.time() + 20.0
                         self._orch_journal("voice_defer", reason=vreason[:120])
                     self._voice_deferred_log(reason=vreason)
+                    self._persist()
+                    return
+                gname = self.game_guard_name()
+                if gname:
+                    # Защита игры: пока запущен Roblox Player, не перезапускаем winws2 автоподбором
+                    with self.lock:
+                        self.state["monitor"]["next_check"] = time.time() + 20.0
+                        self._orch_journal("game_defer", name=gname)
+                    self._game_deferred_log(gname)
                     self._persist()
                     return
                 if orch_mode:
