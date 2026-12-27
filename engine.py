@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.7"
+APP_VERSION = "1.4.8"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1769,8 +1769,53 @@ class Engine:
                         threading.Thread(target=self._startup_apply, args=(target,), daemon=True).start()
         self._monitor_thread = threading.Thread(target=self._monitor_loop, daemon=True)
         self._monitor_thread.start()
+        threading.Thread(target=self._dns_watch_loop, daemon=True, name="zaptune-dns-watch").start()
         threading.Thread(target=self._startup_extras, daemon=True).start()
         self._persist()
+
+    def _dns_watch_loop(self):
+        """Следит, чтобы сохранённый DNS был реально применён (после перезагрузки, смены сети, сброса DNS
+        Windows/VPN, падения dnscrypt-proxy) и применяет его снова. Работает только при auto_apply."""
+        last_sig = None
+        last_check = 0.0
+        while not self._stop.wait(5.0):
+            try:
+                if self.simulate or not self.allow_control:
+                    continue
+                if not bool(self.dns.config.get("auto_apply")):
+                    last_sig = None
+                    continue
+                if self.dns.applying:
+                    continue
+                # официальный клиент WARP сам управляет DNS (127.0.2.2/127.0.2.3) — не воюем с ним
+                try:
+                    wst = str((self.warp.official_status() or {}).get("status") or "").lower()
+                except Exception:
+                    wst = ""
+                if wst in ("connected", "connecting"):
+                    last_sig = None
+                    continue
+                now = time.time()
+                enc = bool(self.dns.config.get("encrypted"))
+                dnscrypt_dead = enc and not self.dns._dnscrypt_alive()
+                sig = self.dns.net_signature()
+                due = (sig != last_sig) or (now - last_check >= 90.0) or dnscrypt_dead
+                if not due:
+                    continue
+                last_sig, last_check = sig, now
+                if self.dns.is_applied(refresh=True):
+                    continue
+                self.add_log("info", "DNS: сохранённые настройки DNS не применены в системе — применяю снова "
+                                     "(после перезагрузки/смены сети/сброса DNS)")
+                ok, err = self.dns.apply_dns()
+                if not ok:
+                    last_sig = None  # повторить попытку через 5 с (например, сеть ещё не поднялась после входа)
+                    self.add_log("warn", f"DNS: автоприменение не удалось — {err}")
+            except Exception as e:  # noqa: BLE001
+                try:
+                    self.add_log("warn", f"DNS: наблюдение за применением — {e}")
+                except Exception:
+                    pass
 
     def _startup_extras(self):
         """Автозапуск Telegram-прокси, DNS и WARP (если включены в их настройках)."""

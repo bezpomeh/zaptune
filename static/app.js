@@ -1446,10 +1446,10 @@
       ui.dnsBusy = true;
       if (ui.snap) renderDns(ui.snap);
       const j = await api("/api/dns/apply", {
-        provider: prov, custom_servers: custom, encrypted: enc, auto_apply: $("dns-auto").checked,
+        provider: prov, custom_servers: custom, encrypted: enc,
       });
       ui.dnsBusy = false;
-      if (j.ok) { ui.dnsDirty = false; toast(enc ? "Шифрованный DNS (DoH) применён" : "DNS применён", "ok"); }
+      if (j.ok) { ui.dnsDirty = false; toast(enc ? "Шифрованный DNS (DoH) применён и сохранён — будет применяться при запуске" : "DNS применён и сохранён — будет применяться при запуске", "ok"); }
       refresh(true);
     });
     $("btn-dns-restore").addEventListener("click", async () => {

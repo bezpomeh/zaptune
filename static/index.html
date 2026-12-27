@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.4.7</div>
+      <div class="version" id="version-label">v1.4.8</div>
     </div>
   </aside>
 
@@ -374,7 +374,7 @@
       <div class="card pad intro">
         <div>
           <h3>Настройка DNS</h3>
-          <p class="muted">Выберите DNS-провайдера (список из официального Zapret) или укажите свои серверы. ZapTune запишет адреса активным сетевым адаптерам, сбросит кэш DNS и запомнит прежние значения, чтобы их можно было вернуть одной кнопкой. Для шифрованного режима (DoH через <b>dnscrypt-proxy</b>) выберите одного из поддерживаемых провайдеров.</p>
+          <p class="muted">Выберите DNS-провайдера (список из официального Zapret) или укажите свои серверы. ZapTune запишет адреса активным сетевым адаптерам, сбросит кэш DNS и запомнит прежние значения, чтобы их можно было вернуть одной кнопкой. <b>Применённый DNS сохраняется и автоматически применяется при каждом запуске ZapTune, в том числе после перезагрузки Windows</b>; если сеть или Windows сбросят DNS (смена сети, VPN, перезагрузка) — ZapTune применит сохранённые настройки снова. Для шифрованного режима (DoH через <b>dnscrypt-proxy</b>) выберите одного из поддерживаемых провайдеров — локальный резолвер тоже запускается автоматически.</p>
         </div>
       </div>
 
@@ -398,8 +398,8 @@
               <label class="switch inline"><input type="checkbox" id="dns-encrypted"><span class="slider"></span><span class="switch-label" id="dns-encrypted-label">выключен</span></label>
             </div>
             <div class="field">
-              <label>Применять при запуске ZapTune</label>
-              <label class="switch inline"><input type="checkbox" id="dns-auto"><span class="slider"></span><span class="switch-label" id="dns-auto-label">выключено</span></label>
+              <label>Сохранять и применять при запуске ZapTune (после перезагрузки)</label>
+              <label class="switch inline"><input type="checkbox" id="dns-auto"><span class="slider"></span><span class="switch-label" id="dns-auto-label">включено</span></label>
             </div>
           </div>
           <div class="dns-addr" id="dns-addr">—</div>

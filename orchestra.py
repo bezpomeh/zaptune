@@ -161,6 +161,27 @@ def _split_lua_value(value: str) -> list:
 _PATH_KEYS = ("events", "db", "home_ipset", "closed_ips", "hints", "skip_pass")
 
 
+def validate_structure(args: list) -> str:
+    """Структурная проверка @-конфига winws2: каждый профиль (секция между «--new») обязан иметь
+    фильтр «--filter-…». Первая секция — это глобальные опции вместе с ПЕРВЫМ профилем; профиль
+    без фильтра winws2 считает пустым и предупреждает «Everything after this profile is unreachable»
+    (обход при этом не работает). → "" или описание ошибки."""
+    blocks, cur = [], []
+    for a in args:
+        if a.strip() == "--new":
+            blocks.append(cur)
+            cur = []
+        else:
+            cur.append(a)
+    blocks.append(cur)
+    if not blocks:
+        return "пустой конфиг"
+    for i, b in enumerate(blocks):
+        if not any(x.startswith("--filter-") for x in b):
+            return f"профиль {i + 1} без фильтра (--filter-…): winws2 сделал бы его пустым и всё после него недоступным"
+    return ""
+
+
 def validate_args(args: list) -> str:
     """Проверка строк orchestra после разбора @-конфига как в winws2. → "" или описание ошибки."""
     for line in args:
@@ -273,9 +294,20 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
     profiles = ([first[idx:]] if idx < len(first) else []) + [b for b in blocks[1:]]
 
     out = list(head)
-    # 3) фиксированные исправленные профили — первыми (первый подходящий профиль побеждает)
-    out.extend(ROBLOX_PROFILES.split("\n"))
-    out.extend(VOICE_PROFILE.split("\n"))
+    # 3) фиксированные исправленные профили — первыми (первый подходящий профиль побеждает).
+    # ВАЖНО: первый профиль в @-конфиге winws2 — это секция глобальных опций до первого «--new».
+    # Если между глобальными опциями и первым профилем поставить «--new», winws2 увидит профиль
+    # с пустым фильтром («Profile 1 (noname) has empty filter. Everything after this profile is
+    # unreachable») и обход перестанет работать. Поэтому Roblox TCP идёт сразу после глобальных
+    # строк, без ведущего «--new».
+    roblox = ROBLOX_PROFILES.split("\n")
+    while roblox and roblox[0].strip() == "--new":
+        roblox.pop(0)
+    out.extend(roblox)
+    voice = VOICE_PROFILE.split("\n")
+    if not voice or voice[0].strip() != "--new":
+        voice.insert(0, "--new")
+    out.extend(voice)
     for b in profiles:
         key = _extract_key(b)
         if key in DROP_KEYS:
@@ -299,7 +331,7 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
         except Exception:
             pass
     args = _expand_args(args)
-    err = validate_args(args)
+    err = validate_structure(args) or validate_args(args)
     if err:
         return None, "ошибка конфига оркестратора: " + err
     cfg = work_dir / "orchestra.runtime.txt"

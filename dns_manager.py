@@ -129,7 +129,7 @@ class DnsManager:
             "provider": DEFAULT_PROVIDER,
             "custom_servers": [],
             "encrypted": False,
-            "auto_apply": False,
+            "auto_apply": True,   # выбранный DNS сохраняется и применяется при каждом запуске (в т.ч. после перезагрузки)
             "saved_previous": None,
         }
         self.providers: dict = {}
@@ -506,7 +506,7 @@ cache_max_ttl = 86400
                                       "dhcp4": True, "dhcp6": True}],
                         "at": time.time(), "was_encrypted": enc,
                     }
-                cfg.update({"provider": prov, "custom_servers": custom_list, "encrypted": enc})
+                cfg.update({"provider": prov, "custom_servers": custom_list, "encrypted": enc, "auto_apply": True})
                 self.adapters = adapters
                 self.dnscrypt_provider = prov if enc else ""
                 self.last_result = ("применено (симуляция): " + ("127.0.0.1 / ::1" if enc else ", ".join(plain_servers)))
@@ -588,7 +588,8 @@ cache_max_ttl = 86400
         if not saved:
             cfg["saved_previous"] = {"adapters": saved_adapters, "at": time.time(), "was_encrypted": bool(enc)}
         with self.lock:
-            cfg.update({"provider": prov, "custom_servers": custom_list, "encrypted": enc})
+            # успешно применённый DNS сохраняется и автоматически применяется при запуске/после перезагрузки
+            cfg.update({"provider": prov, "custom_servers": custom_list, "encrypted": enc, "auto_apply": True})
             self._save()
             target = ("127.0.0.1 / ::1 (DoH " + prov + ")") if enc else ", ".join(v4_servers + v6_servers)
             self.last_result = f"применено: {target}" + (f", проверка {self.last_check_ms} мс" if ok_res else f", проверка не прошла: {info}")
@@ -618,6 +619,7 @@ cache_max_ttl = 86400
                                   "v4": ["208.67.222.222", "208.67.220.220"], "v6": [], "dhcp4": True, "dhcp6": True}]
                 self.dnscrypt_provider = ""
                 cfg["encrypted"] = False
+                cfg["auto_apply"] = False
                 cfg["saved_previous"] = None
                 self.last_result = "прежние DNS восстановлены (симуляция)"
                 self._save()
@@ -656,6 +658,7 @@ cache_max_ttl = 86400
         with self.lock:
             cfg["saved_previous"] = None
             cfg["encrypted"] = False
+            cfg["auto_apply"] = False
             self._save()
             self.last_result = "прежние DNS восстановлены"
         self.log_cb("ok", "DNS: " + self.last_result)
@@ -674,6 +677,88 @@ cache_max_ttl = 86400
         if not ok:
             self.log_cb("warn", "DNS: автоприменение не удалось — " + err)
         return ok, err
+
+    def _desired_lists(self) -> tuple:
+        """Какие DNS (v4, v6) должны стоять на адаптерах согласно настройкам."""
+        with self.lock:
+            prov = self.config.get("provider")
+            enc = bool(self.config.get("encrypted"))
+            custom = list(self.config.get("custom_servers") or [])
+        if enc:
+            return ["127.0.0.1"], ["::1"]
+        if prov == "__custom__":
+            plain = [str(x).strip() for x in custom if _validate_ip(str(x).strip())]
+        else:
+            plain = list(self.providers.get(prov or "", []))
+        return [s for s in plain if ":" not in s], [s for s in plain if ":" in s]
+
+    def is_applied(self, refresh: bool = False) -> bool:
+        """DNS из настроек реально прописан на активных адаптерах (и DoH-резолвер жив)?
+
+        Нужно для наблюдения после перезагрузки/смены сети/сброса DNS: если Windows или VPN
+        вернули адаптерам другие DNS, ZapTune применяет сохранённые снова.
+        """
+        with self.lock:
+            enc = bool(self.config.get("encrypted"))
+            saved = self.config.get("saved_previous")
+            saved_adapters = list((saved or {}).get("adapters") or [])
+        if not saved or not saved_adapters:
+            return False
+        if enc and not self._dnscrypt_alive():
+            return False
+        v4, v6 = self._desired_lists()
+        if not v4 and not v6:
+            return False
+        if self.simulate:
+            return True
+        if refresh:
+            try:
+                ok_r, _err = self.refresh()
+            except Exception:  # noqa: BLE001
+                ok_r = False
+            if not ok_r:
+                return False
+        with self.lock:
+            adapters = [dict(a) for a in self.adapters]
+        if not adapters:
+            return False
+        checked = 0
+        for a in adapters:
+            idx, alias = a.get("index"), str(a.get("alias") or "")
+            hit = any((s.get("index") == idx and idx is not None)
+                      or (str(s.get("alias") or "") == alias and alias) for s in saved_adapters)
+            if not hit:
+                continue
+            checked += 1
+            cur4 = [str(x) for x in (a.get("v4") or [])]
+            cur6 = [str(x) for x in (a.get("v6") or [])]
+            if v4 and cur4[:len(v4)] != v4:
+                return False
+            if v6 and cur6[:len(v6)] != v6:
+                return False
+        return checked > 0
+
+    @staticmethod
+    def net_signature() -> str:
+        """Дешёвая подпись активной сети (интерфейсы в состоянии up и их IPv4-адреса)."""
+        try:
+            import psutil
+        except Exception:
+            return ""
+        try:
+            parts = []
+            stats = psutil.net_if_stats()
+            for name, addrs in psutil.net_if_addrs().items():
+                st = stats.get(name)
+                if st is not None and not st.isup:
+                    continue
+                for x in addrs:
+                    fam = getattr(x, "family", None)
+                    if fam == socket.AF_INET and x.address and not x.address.startswith("169.254."):
+                        parts.append(f"{name}:{x.address}")
+            return "|".join(sorted(parts))
+        except Exception:
+            return ""
 
     # ---------- snapshot ----------
     def snapshot(self) -> dict:
