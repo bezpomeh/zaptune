@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.17"
+APP_VERSION = "1.4.18"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -209,8 +209,8 @@ FULL_PROBES = [
          "blocked", False, 0.9, 8192, min_bytes=500, expect=(200,), body_contains="serverlist"),
     _tcp("steam_community", "Steam Сообщество", "https://steamcommunity.com/", "blocked", False, 0.7,
          65536, min_bytes=8192, body_wait=2.0),
-    _tcp("instagram", "Instagram", "https://www.instagram.com/", "blocked", False, 0.7),
-    _tcp("x", "X (Twitter)", "https://x.com/", "blocked", False, 0.7),
+    # Instagram и X в РФ заблокированы сами по себе и не входят в быстрый набор мониторинга — в оценке
+    # автоподбора не участвуют, иначе «здоровая» стратегия никогда не получала бы 100 в полном наборе.
     _tcp("wikipedia", "Wikipedia", "https://www.wikipedia.org/", "blocked", False, 0.7),
     _tcp("rutracker", "RuTracker", "https://rutracker.org/", "blocked", False, 0.7),
     _tcp("wot_site", "Мир танков (сайт)", "https://worldoftanks.ru/", "blocked", False, 0.8),
@@ -1158,7 +1158,7 @@ def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0, r
         bad_idx = [i for i, r in enumerate(results) if not r.get("ok")]
         if not bad_idx:
             break
-        time.sleep(0.8 + 1.2 * attempt)
+        time.sleep(1.0 + 1.5 * attempt)
         with ThreadPoolExecutor(max_workers=min(10, max(2, len(bad_idx)))) as ex:
             again = list(ex.map(one, [probes_spec[i] for i in bad_idx]))
         for i, r2 in zip(bad_idx, again):
@@ -2629,7 +2629,7 @@ class Engine:
                             entry.update({"status": "invalid", "error": err[:300]})
                             self.add_log("err", f"Кандидат «{cand['name']}» не запустился: {err[:160]}")
                         else:
-                            probes = run_suite(FULL_PROBES, self._prober, retries=1)
+                            probes = run_suite(FULL_PROBES, self._prober, retries=2)
                             with self._engine_lock:
                                 self.winws.stop_ours()
                             if self._cancel_tuning.is_set():
@@ -2644,8 +2644,10 @@ class Engine:
                                                  and r.get("type") in ("tcp", "ws", "rbxcontent")
                                                  and float(r.get("ttfb_ms")) > 1200.0], reverse=True)[:3]
                             slow_txt = ("; медленно: " + ", ".join(f"{n} {t / 1000:.1f} с" for t, n in slow_names)) if slow_names else ""
+                            fail_names = [str(pr.get("name") or pr.get("id")) for pr in probes if not pr.get("ok")][:4]
+                            fail_txt = ("; не прошли: " + ", ".join(fail_names)) if fail_names else ""
                             self.add_log("info",
-                                         f"«{cand['name']}»: оценка {sc['score']}, провалов {sc['crit_fail']} крит./{sc['normal_fail']} обычн., голос {sc['voice_rtt'] or '—'} мс{slow_txt}")
+                                         f"«{cand['name']}»: оценка {sc['score']}, провалов {sc['crit_fail']} крит./{sc['normal_fail']} обычн., голос {sc['voice_rtt'] or '—'} мс{slow_txt}{fail_txt}")
                 except Exception as e:
                     entry.update({"status": "invalid", "error": str(e)[:300]})
                     self.add_log("err", f"Ошибка теста «{cand['name']}»: {e}")
@@ -3829,7 +3831,7 @@ class Engine:
             if self.simulate:
                 probes = self._simulate_probes({"id": "diagnostic"})
             else:
-                probes = run_suite(FULL_PROBES, self._prober, retries=1)
+                probes = run_suite(FULL_PROBES, self._prober, retries=2)
             sc = score_results(probes)
             with self.lock:
                 self.state["diagnostics"] = {"running": False, "at": time.time(),
