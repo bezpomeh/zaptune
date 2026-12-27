@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.9"
+APP_VERSION = "1.4.10"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1885,10 +1885,14 @@ class Engine:
             pass
         try:
             # Шифрованный DNS не переживёт остановку dnscrypt-proxy — возвращаем прежние DNS,
-            # чтобы не оставить систему без разрешения имён.
-            if not self.simulate and self.dns.dnscrypt_proc is not None:
-                self.add_log("info", "DNS: шифрованный режим остановлен вместе с ZapTune — восстанавливаю прежние DNS")
-                self.dns.restore_dns()
+            # чтобы не оставить систему без разрешения имён. Настройки (provider/encrypted/auto_apply)
+            # при этом сохраняются: при следующем запуске ZapTune (в т.ч. после перезагрузки) DNS
+            # применится снова.
+            if (not self.simulate and self.dns.config.get("encrypted")
+                    and self.dns.config.get("saved_previous")):
+                self.add_log("info", "DNS: шифрованный режим остановлен вместе с ZapTune — восстанавливаю прежние DNS "
+                                     "(настройки сохранены и применятся при следующем запуске)")
+                self.dns.restore_on_exit()
         except Exception:
             pass
         self._persist()

@@ -602,13 +602,27 @@ cache_max_ttl = 86400
                 return False, "Применение DNS уже выполняется"
             self.applying = True
         try:
-            return self._restore_inner()
+            return self._restore_inner(keep_auto=False)
         finally:
             with self.lock:
                 self.applying = False
             self.refresh()
 
-    def _restore_inner(self):
+    def restore_on_exit(self):
+        """Восстановить прежние DNS при выходе из ZapTune (шифрованный режим), НЕ выключая сохранение:
+        выбранные provider/encrypted/auto_apply остаются в dns.json и применятся при следующем запуске."""
+        with self.lock:
+            if self.applying:
+                return False, "Применение DNS уже выполняется"
+            self.applying = True
+        try:
+            return self._restore_inner(keep_auto=True)
+        finally:
+            with self.lock:
+                self.applying = False
+            self.refresh()
+
+    def _restore_inner(self, keep_auto: bool = False):
         cfg = self.config
         saved = cfg.get("saved_previous")
         if not saved or not saved.get("adapters"):
@@ -618,10 +632,11 @@ cache_max_ttl = 86400
                 self.adapters = [{"index": 5, "alias": "Ethernet", "description": "Realtek PCIe GbE (симуляция)",
                                   "v4": ["208.67.222.222", "208.67.220.220"], "v6": [], "dhcp4": True, "dhcp6": True}]
                 self.dnscrypt_provider = ""
-                cfg["encrypted"] = False
-                cfg["auto_apply"] = False
+                if not keep_auto:
+                    cfg["encrypted"] = False
+                    cfg["auto_apply"] = False
                 cfg["saved_previous"] = None
-                self.last_result = "прежние DNS восстановлены (симуляция)"
+                self.last_result = "прежние DNS восстановлены (симуляция)" + (" — настройки сохранены" if keep_auto else "")
                 self._save()
             self.log_cb("ok", "DNS: " + self.last_result)
             return True, ""
@@ -657,10 +672,11 @@ cache_max_ttl = 86400
         self._clear_cache()
         with self.lock:
             cfg["saved_previous"] = None
-            cfg["encrypted"] = False
-            cfg["auto_apply"] = False
+            if not keep_auto:
+                cfg["encrypted"] = False
+                cfg["auto_apply"] = False
             self._save()
-            self.last_result = "прежние DNS восстановлены"
+            self.last_result = "прежние DNS восстановлены" + (" (настройки сохранены до следующего запуска)" if keep_auto else "")
         self.log_cb("ok", "DNS: " + self.last_result)
         return True, ""
 
