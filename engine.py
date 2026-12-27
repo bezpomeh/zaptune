@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.16"
+APP_VERSION = "1.4.17"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1240,32 +1240,65 @@ def score_results(results: list) -> dict:
 # winws2
 # ---------------------------------------------------------------------------
 
-_RU_UDP_PASS_ARGS = ["--name=ZapTune_RU_UDP_Pass", "--filter-udp=443-65535",
-                     "--ipset=lists/ipset-ru.txt", "--lua-desync=pass"]
-_PROFILE_LINE_PREFIXES = ("--name=", "'--name=", "--filter-", "--hostlist", "--ipset", "--payload=",
-                          "--lua-desync=", "--out-range", "--in-range", "--skip")
+def _strip_port_443(value: str) -> str:
+    """Убрать UDP-порт 443 (QUIC) из списка портов вида «443,19294-19344,50000-50100»."""
+    out = []
+    for tok in value.split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        if "-" in tok:
+            try:
+                a, b = [int(x) for x in tok.split("-", 1)]
+            except Exception:
+                out.append(tok)
+                continue
+            if b < 443 or a > 443:
+                out.append(tok)
+            elif a == b == 443:
+                continue
+            elif a == 443:
+                out.append(f"444-{b}")
+            elif b == 443:
+                out.append(f"{a}-442")
+            else:
+                out.append(f"{a}-442")
+                out.append(f"444-{b}")
+        elif tok == "443":
+            continue
+        else:
+            out.append(tok)
+    return ",".join(out)
+
+
+def strip_udp_443_args(args: list) -> list:
+    """Исключить UDP-порт 443 (QUIC/HTTP3) из захвата WinDivert (--wf-udp-out / --wf-udp-in).
+
+    Проверено на реальном HTTP/3-клиенте: когда winws2 с lua-init перехватывает UDP 443
+    (в пресетах вроде «by tryapochka v3»: --wf-udp-out=443-65535), QUIC к сайтам рунета
+    (Ozon) и к Roblox CDN перестаёт работать — браузер/Roblox «думают» секунды перед
+    откатом на TCP (в Roblox часть скинов остаётся серой). Если 443 не перехватывать,
+    QUIC проходит напрямую (Ozon по HTTP/3 — 0.1–0.2 с, Roblox — 1.2 с), а заблокированные
+    сайты просто откатываются на TCP, где их десинкают TCP-правила пресета.
+    """
+    out = []
+    for a in args:
+        s = a.strip()
+        low = s.lower()
+        for pref in ("--wf-udp-out=", "--wf-udp-in="):
+            if low.startswith(pref):
+                val = s[len(pref):]
+                new_val = _strip_port_443(val)
+                s = pref + new_val if new_val else None
+                break
+        if s:
+            out.append(s if s.startswith("--wf-udp") else a)
+    return out
 
 
 def _insert_ru_udp_pass(args: list) -> list:
-    """Перед первым профилем пресета добавить pass для UDP к российским IP (lists/ipset-ru.txt).
-
-    Широкие UDP-правила некоторых пресетов (например, в «by tryapochka v3»: fake stun_pat ×10
-    на все UDP 443-65535) ломают HTTP/3 (QUIC) к сайтам рунета — браузер «думает» несколько секунд
-    перед откатом на TCP. RU-трафик десинкать не нужно, а Roblox CDN (Cloudflare/Akamai) в
-    ipset-ru не входит, поэтому Roblox продолжает обрабатываться правилами пресета как раньше."""
-    if not args or any(a == "--name=ZapTune_RU_UDP_Pass" for a in args):
-        return args
-    idx_new = next((k for k, a in enumerate(args) if a.strip() == "--new"), len(args))
-    first_prof = next((k for k in range(idx_new)
-                       if args[k].lstrip().startswith(_PROFILE_LINE_PREFIXES)), None)
-    if first_prof is not None:
-        # первый профиль начинается в блоке глобальных опций (без ведущего --new) —
-        # вставляем свой профиль перед ним и закрываем его «--new»
-        return args[:first_prof] + _RU_UDP_PASS_ARGS + ["--new"] + args[first_prof:]
-    if idx_new < len(args):
-        # первый блок — только глобальные опции: наш профиль встаёт сразу после них
-        return args[:idx_new] + _RU_UDP_PASS_ARGS + args[idx_new:]
-    return args
+    """Исключить UDP 443 из захвата WinDivert (QUIC не перехватываем — см. strip_udp_443_args)."""
+    return strip_udp_443_args(args)
 
 
 def transform_preset(preset_path: Path, out_path: Path) -> Path:
@@ -1279,7 +1312,7 @@ def transform_preset(preset_path: Path, out_path: Path) -> Path:
         if line.startswith("--name=") and (" " in line or any(ord(c) > 127 for c in line)):
             line = "'" + line + "'"
         out.append(line)
-    out = _insert_ru_udp_pass(out)
+    out = strip_udp_443_args(out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     return out_path
@@ -1368,7 +1401,7 @@ def parse_flowseal2_bat(preset_path: Path, fs2_dir: Path | None = None) -> list:
         args.append(tok)
     if not args:
         raise ValueError("пустой список аргументов после разбора .bat")
-    return args
+    return strip_udp_443_args(args)
 
 
 def transform_flowseal2_bat(preset_path: Path, out_path: Path, fs2_dir: Path | None = None) -> Path:
@@ -1475,7 +1508,7 @@ class RealWinws:
                 workdir = fs2 / "bin"
                 base_args = parse_flowseal2_bat(preset_path, fs2_dir=fs2)
                 if overrides or vpn_ports:
-                    composed = orch.compose_config(base_args, overrides or [])
+                    composed = strip_udp_443_args(orch.compose_config(base_args, overrides or []))
                     if vpn_ports:
                         composed = orch.exclude_udp_ports(composed, vpn_ports, cwd=workdir, out_dir=CONFIG_DIR)
                     cfg_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1486,7 +1519,7 @@ class RealWinws:
             else:
                 if overrides or vpn_ports:
                     base_args = orch.read_preset_args(preset_path)
-                    composed = orch.compose_config(base_args, overrides or [])
+                    composed = strip_udp_443_args(orch.compose_config(base_args, overrides or []))
                     if vpn_ports:
                         composed = orch.exclude_udp_ports(composed, vpn_ports, cwd=workdir, out_dir=CONFIG_DIR)
                     cfg_path.parent.mkdir(parents=True, exist_ok=True)
