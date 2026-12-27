@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.10"
+APP_VERSION = "1.4.11"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -2155,11 +2155,14 @@ class Engine:
                 if (live_ok and entry.get("status") == "done" and entry.get("score") is not None
                         and self._live_better(entry.get("metrics"), applied_score)):
                     new_score = float(entry["score"])
+                    new_eff = float(entry["rank"] if entry.get("rank") is not None else new_score)
                     prev_id, prev_score = applied_id, applied_score
                     ok_live, err_live = self.apply_candidate(cand["id"], reason="live", baseline=new_score,
                                                              during_tuning=True)
                     if ok_live:
-                        applied_id, applied_score = cand["id"], new_score
+                        # сравниваем следующие кандидаты с эффективной оценкой (rank), а не с score:
+                        # иначе стратегия с критическим провалом (rank = score − 18) «съедает» запас
+                        applied_id, applied_score = cand["id"], new_eff
                         live_applied = True
                         just_applied = True
                         bg_step = 0
