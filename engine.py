@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.8"
+APP_VERSION = "1.4.9"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 

@@ -510,18 +510,51 @@ def _subtract_port_from_spec(spec: str, port: int) -> str:
     return ",".join(out)
 
 
+def _windivert_filter_valid(filter_text: str, zapret_dir=None) -> bool:
+    """Проверка синтаксиса фильтра WinDivert через WinDivertHelperCompileFilter (если DLL доступна).
+
+    В языке фильтров WinDivert НЕТ оператора «not (…)»/«!(…)» (только «not <test>» без скобок),
+    поэтому исключение портов пишем через Де Моргана: «and (udp.DstPort != P and udp.SrcPort != P …)».
+    """
+    cands = []
+    if zapret_dir:
+        cands.append(Path(zapret_dir) / "exe" / "WinDivert.dll")
+    here = Path(__file__).resolve().parent
+    cands += [here / "runtime" / "zapret" / "exe" / "WinDivert.dll"]
+    for dll_path in cands:
+        if not dll_path.is_file():
+            continue
+        try:
+            import ctypes
+            dll = ctypes.WinDLL(str(dll_path))
+            fn = dll.WinDivertHelperCompileFilter
+            fn.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint,
+                           ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_uint)]
+            fn.restype = ctypes.c_int
+            buf = ctypes.create_string_buffer(65536)
+            err = ctypes.c_char_p()
+            pos = ctypes.c_uint(0)
+            ok = fn(filter_text.encode("utf-8", "replace"), 0, buf, 65536, ctypes.byref(err), ctypes.byref(pos))
+            return bool(ok)
+        except Exception:
+            return True  # не смогли проверить — не мешаем
+    return True
+
+
 def _exclude_ports_from_raw_parts(args: list, ports: list, cwd=None, out_dir=None) -> list:
-    """Переписать файлы --wf-raw-part/--wf-raw, где есть UDP-условия, добавив «and not (порты VPN)».
+    """Переписать файлы --wf-raw-part/--wf-raw, где есть UDP-условия, добавив исключение портов VPN.
 
     winws2 объединяет --wf-raw-part с --wf-udp-out/--wf-udp-in через ИЛИ, поэтому одного
     исключения портов из --wf-udp-* недостаточно: raw-части (discord 50000-65535,
     games_udp 20000-65535, stun, quic) снова захватывали бы пакеты VPN-туннеля.
+    В WinDivert нет «not (…)», поэтому добавляем «and (udp.DstPort != P and udp.SrcPort != P …)»
+    и проверяем итоговый фильтр через WinDivertHelperCompileFilter.
     """
     if not ports or out_dir is None:
         return args
     out_dir = Path(out_dir)
     base = Path(cwd) if cwd else Path(".")
-    not_expr = " or ".join(f"udp.DstPort == {p} or udp.SrcPort == {p}" for p in ports)
+    not_expr = " and ".join(f"udp.DstPort != {p} and udp.SrcPort != {p}" for p in ports)
     cache = {}
     res = []
     for raw in args:
@@ -546,11 +579,14 @@ def _exclude_ports_from_raw_parts(args: list, ports: list, cwd=None, out_dir=Non
         if key not in cache:
             try:
                 out_dir.mkdir(parents=True, exist_ok=True)
-                wrapped = "(\n" + text.strip() + "\n) and not (" + not_expr + ")\n"
-                h = hashlib.sha1((key + "|" + ",".join(map(str, ports)) + "|" + wrapped).encode("utf-8", "replace")).hexdigest()[:10]
-                dst = out_dir / f"rawpart_{p.stem}_{h}.txt"
-                dst.write_text(wrapped, encoding="utf-8", newline="\n")
-                cache[key] = dst.resolve().as_posix()
+                wrapped = "(\n" + text.strip() + "\n) and (" + not_expr + ")\n"
+                if not _windivert_filter_valid(wrapped, cwd):
+                    cache[key] = "?"
+                else:
+                    h = hashlib.sha1((key + "|" + ",".join(map(str, ports)) + "|" + wrapped).encode("utf-8", "replace")).hexdigest()[:10]
+                    dst = out_dir / f"rawpart_{p.stem}_{h}.txt"
+                    dst.write_text(wrapped, encoding="utf-8", newline="\n")
+                    cache[key] = dst.resolve().as_posix()
             except Exception:
                 cache[key] = "?"
         if cache[key] == "?":
