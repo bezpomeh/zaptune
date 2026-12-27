@@ -39,11 +39,14 @@ jobs:
         run: |
           git config user.name "zaptune-analytics-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add analytics/data
+          git add -f analytics/data
           if git diff --cached --quiet; then
             echo "No new analytics events"
             exit 0
           fi
           git commit -m "analytics: update anonymous statistics ($(date -u +%Y-%m-%dT%H:%MZ))"
-          git pull --rebase origin main
+          if ! git pull --rebase origin main; then
+            git rebase --abort || true
+            git pull --no-rebase origin main || true
+          fi
           git push origin HEAD:main
