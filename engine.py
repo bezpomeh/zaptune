@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.18"
+APP_VERSION = "1.4.19"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1148,7 +1148,7 @@ def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0, r
             return prober.h3site(spec, timeout=timeout)
         return prober.tcp(spec, timeout=timeout)
 
-    workers = min(10, max(4, len(probes_spec)))
+    workers = min(6, max(4, len(probes_spec)))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         results = list(ex.map(one, probes_spec))
     # Повтор провалившихся проб: одиночный таймаут TLS-рукопожатия (DPI/сеть) — ещё не сбой сервиса
@@ -2554,6 +2554,26 @@ class Engine:
         except Exception as e:  # noqa: BLE001
             return False, str(e)
 
+    def _tuning_retest_failed(self, probes, rounds: int = 2):
+        """Перепроверить провалившиеся критические пробы (похоже на всплеск сети, а не на стратегию)."""
+        if self.simulate:
+            return probes
+        specs = {p["id"]: p for p in FULL_PROBES}
+        for _ in range(max(0, int(rounds))):
+            bad = [r for r in probes if not r.get("ok") and r.get("critical") and r.get("id") in specs]
+            if not bad or self._cancel_tuning.is_set():
+                break
+            if self._cancel_tuning.wait(2.5) or self._cancel_tuning.is_set():
+                break
+            again = run_suite([specs[r["id"]] for r in bad], self._prober, retries=1)
+            by_id = {r["id"]: r for r in again}
+            for r in bad:
+                r2 = by_id.get(r["id"])
+                if r2 and r2.get("ok"):
+                    r.clear()
+                    r.update(r2)
+        return probes
+
     def _tuning_worker(self, reason):
         cands = list(self.candidates)
         results = [{
@@ -2563,15 +2583,20 @@ class Engine:
         } for c in cands]
         self._publish_results(results)
         best = None
-        # «лучший на текущий момент» применяется сразу, как только находится лучше работающей стратегии;
-        # подбор при этом продолжается: после проверки очередного кандидата winws2 возвращается к лучшей
-        # применённой стратегии и делает паузу, чтобы она реально работала, пока идёт подбор
+        # Работающая стратегия НЕ отключается на время подбора: после проверки каждого кандидата
+        # winws2 возвращается к лучшей применённой (или прежней активной) стратегии и делает паузу,
+        # чтобы сервисы продолжали работать, пока подбор идёт.
         applied_id, applied_score = self._current_engine_score()
         live_ok = True
-        live_applied = False
+        live_applied = bool(applied_id)
         bg_step = 0
+        queue = list(range(len(cands)))
+        attempts = {}
+        burst_streak = 0
         try:
-            for idx, cand in enumerate(cands):
+            while queue:
+                idx = queue.pop(0)
+                cand = cands[idx]
                 if self._cancel_tuning.is_set():
                     break
                 if (self.state["settings"].get("engine_mode") or "winws2") == "orchestrator":
@@ -2579,26 +2604,27 @@ class Engine:
                     # больше не нужен и только мешал бы оркестратору перезапусками winws2
                     self.add_log("info", "Подбор пресетов winws2 остановлен: движок переключён на официальный оркестратор Zapret")
                     break
+                # --- пауза, если запущена игра (Roblox) или идёт голосовой звонок Discord ---
+                guard_reason = ""
                 gname = self.game_guard_name()
                 if gname:
-                    # Игра (Roblox) запущена: переключение кандидатов перезапускает winws2 и рвёт
-                    # загрузку скинов/GUI/ассетов (HTTP/3 QUIC и HTTPS к *.rbxcdn.com). Не трогаем
-                    # движок: держим лучшую применённую (или прежнюю активную) стратегию и ждём.
-                    if applied_id:
-                        if not self.simulate and not self.winws.is_running():
-                            r_ok, r_err = self._restore_candidate_engine(applied_id)
-                            if not r_ok:
-                                self.add_log("err", f"Не удалось запустить «{applied_id}» перед паузой для игры: {str(r_err)[:140]}")
-                            else:
-                                live_applied = True
-                        else:
-                            live_applied = True
-                    with self.lock:
-                        self.state["tuning"]["current_name"] = f"пауза: запущен {gname}"
+                    guard_reason = f"запущен {gname}"
                     self._game_deferred_log(gname, paused=True)
+                else:
+                    vblocked, vreason = self.voice_guard_active()
+                    if vblocked:
+                        guard_reason = vreason or "звонок Discord"
+                        self._voice_deferred_log(reason=vreason)
+                if guard_reason:
+                    if applied_id and not self.simulate and not self.winws.is_running():
+                        r_ok, r_err = self._restore_candidate_engine(applied_id)
+                        if not r_ok:
+                            self.add_log("err", f"Не удалось запустить «{applied_id}» на паузе ({guard_reason}): {str(r_err)[:140]}")
+                    with self.lock:
+                        self.state["tuning"]["current_name"] = f"пауза: {guard_reason}"
                     while (not self._cancel_tuning.is_set()
                            and (self.state["settings"].get("engine_mode") or "winws2") == "winws2"
-                           and self.game_guard_name()):
+                           and (self.game_guard_name() or self.voice_guard_active()[0])):
                         self._cancel_tuning.wait(2.0)
                     with self.lock:
                         self.state["tuning"]["current_name"] = cand["name"]
@@ -2606,12 +2632,16 @@ class Engine:
                         break
                     if (self.state["settings"].get("engine_mode") or "winws2") != "winws2":
                         break
+                    if applied_id:
+                        live_applied = True
                 with self.lock:
                     self.state["tuning"]["current_index"] = idx
                     self.state["tuning"]["current_name"] = cand["name"]
                     results[idx]["status"] = "running"
                     self._publish_results(results)
                 entry = results[idx]
+                sc = {}
+                probes = []
                 try:
                     if self.simulate:
                         time.sleep(0.15 + 0.025 * len(FULL_PROBES))
@@ -2630,6 +2660,10 @@ class Engine:
                             self.add_log("err", f"Кандидат «{cand['name']}» не запустился: {err[:160]}")
                         else:
                             probes = run_suite(FULL_PROBES, self._prober, retries=2)
+                            if not self._cancel_tuning.is_set() and any(
+                                    (not pr.get("ok")) and pr.get("critical") for pr in probes):
+                                # похоже на всплеск сети: перепроверяем только провалившиеся критические пробы
+                                probes = self._tuning_retest_failed(probes, rounds=2)
                             with self._engine_lock:
                                 self.winws.stop_ours()
                             if self._cancel_tuning.is_set():
@@ -2638,16 +2672,6 @@ class Engine:
                             sc = score_results(probes)
                             entry.update({"status": "done", "score": sc["score"], "rank": sc["rank"],
                                           "metrics": sc, "probes": probes})
-                            slow_names = sorted([(float(r.get("ttfb_ms")), r.get("name") or r.get("id"))
-                                                 for r in probes
-                                                 if r.get("ok") and r.get("ttfb_ms") is not None
-                                                 and r.get("type") in ("tcp", "ws", "rbxcontent")
-                                                 and float(r.get("ttfb_ms")) > 1200.0], reverse=True)[:3]
-                            slow_txt = ("; медленно: " + ", ".join(f"{n} {t / 1000:.1f} с" for t, n in slow_names)) if slow_names else ""
-                            fail_names = [str(pr.get("name") or pr.get("id")) for pr in probes if not pr.get("ok")][:4]
-                            fail_txt = ("; не прошли: " + ", ".join(fail_names)) if fail_names else ""
-                            self.add_log("info",
-                                         f"«{cand['name']}»: оценка {sc['score']}, провалов {sc['crit_fail']} крит./{sc['normal_fail']} обычн., голос {sc['voice_rtt'] or '—'} мс{slow_txt}{fail_txt}")
                 except Exception as e:
                     entry.update({"status": "invalid", "error": str(e)[:300]})
                     self.add_log("err", f"Ошибка теста «{cand['name']}»: {e}")
@@ -2657,12 +2681,45 @@ class Engine:
                                 self.winws.stop_ours()
                         except Exception:
                             pass
-                self._publish_results(results)
                 if self._cancel_tuning.is_set():
+                    self._publish_results(results)
                     break
+                # --- защита от всплесков сети: кандидат с критическими провалами перепроверяется позже ---
+                requeued = False
+                burst_wait = 0.0
+                crit_now = int(sc.get("crit_fail") or 0) if entry.get("status") == "done" else 0
+                if (not self.simulate and entry.get("status") == "done" and crit_now > 0
+                        and attempts.get(idx, 0) < 1):
+                    fails = [str(pr.get("name") or pr.get("id")) for pr in probes
+                             if (not pr.get("ok")) and pr.get("critical")][:4]
+                    attempts[idx] = attempts.get(idx, 0) + 1
+                    requeued = True
+                    burst_streak += 1
+                    burst_wait = min(20.0, 5.0 + 5.0 * burst_streak)
+                    entry.update({"status": "pending", "score": None, "rank": None, "metrics": {},
+                                  "probes": [], "error": "повтор после всплеска сети"})
+                    self._publish_results(results)
+                    self.add_log("warn", f"«{cand['name']}»: критические пробы не прошли ({', '.join(fails)}) — похоже "
+                                         f"на всплеск сети; вернусь к кандидату позже, текущая стратегия продолжает работать")
+                    queue.append(idx)
+                elif entry.get("status") == "done" and entry.get("score") is not None:
+                    if crit_now == 0:
+                        burst_streak = 0
+                    if not self.simulate:
+                        slow_names = sorted([(float(r.get("ttfb_ms")), r.get("name") or r.get("id"))
+                                             for r in probes
+                                             if r.get("ok") and r.get("ttfb_ms") is not None
+                                             and r.get("type") in ("tcp", "ws", "rbxcontent")
+                                             and float(r.get("ttfb_ms")) > 1200.0], reverse=True)[:3]
+                        slow_txt = ("; медленно: " + ", ".join(f"{n} {t / 1000:.1f} с" for t, n in slow_names)) if slow_names else ""
+                        fail_names = [str(pr.get("name") or pr.get("id")) for pr in probes if not pr.get("ok")][:4]
+                        fail_txt = ("; не прошли: " + ", ".join(fail_names)) if fail_names else ""
+                        self.add_log("info",
+                                     f"«{cand['name']}»: оценка {sc['score']}, провалов {sc['crit_fail']} крит./{sc['normal_fail']} обычн., голос {sc['voice_rtt'] or '—'} мс{slow_txt}{fail_txt}")
+                self._publish_results(results)
                 just_applied = False
                 # если кандидат лучше работающей сейчас стратегии — применяем сразу, не дожидаясь конца подбора
-                if (live_ok and entry.get("status") == "done" and entry.get("score") is not None
+                if (not requeued and live_ok and entry.get("status") == "done" and entry.get("score") is not None
                         and self._live_better(entry.get("metrics"), applied_score)):
                     new_score = float(entry["score"])
                     new_eff = float(entry["rank"] if entry.get("rank") is not None else new_score)
@@ -2670,8 +2727,6 @@ class Engine:
                     ok_live, err_live = self.apply_candidate(cand["id"], reason="live", baseline=new_score,
                                                              during_tuning=True)
                     if ok_live:
-                        # сравниваем следующие кандидаты с эффективной оценкой (rank), а не с score:
-                        # иначе стратегия с критическим провалом (rank = score − 18) «съедает» запас
                         applied_id, applied_score = cand["id"], new_eff
                         live_applied = True
                         just_applied = True
@@ -2686,22 +2741,25 @@ class Engine:
                     else:
                         self.add_log("err", f"Не удалось сразу применить «{cand['name']}»: "
                                             f"{str(err_live)[:160]} — подбор продолжается")
-                if live_applied and live_ok and not self._cancel_tuning.is_set():
-                    # Применённая лучшая стратегия должна РАБОТАТЬ: после проверки очередного кандидата
-                    # возвращаем winws2 к ней (кандидат занимал winws2 только на время своей проверки)
-                    # и делаем паузу, чтобы она работала всё это время; со временем паузы растут (до 30 с).
+                if live_applied and live_ok and applied_id and not self._cancel_tuning.is_set():
+                    # Рабочая стратегия должна РАБОТАТЬ между проверками: возвращаем winws2 к ней
+                    # (кандидат занимал winws2 только на время своей проверки) и делаем паузу.
                     if not just_applied:
                         r_ok, r_err = self._restore_candidate_engine(applied_id)
                         if not r_ok:
                             ac = self._cand(applied_id)
                             self.add_log("err", f"Не удалось вернуть «{ac['name'] if ac else applied_id}»: {str(r_err)[:160]}")
-                    pause = self.TUNE_BG_PAUSES[min(bg_step, len(self.TUNE_BG_PAUSES) - 1)]
-                    bg_step += 1
-                    if pause > 0 and idx + 1 < len(cands) and not self._cancel_tuning.is_set():
+                    if burst_wait > 0:
+                        pause = burst_wait
+                    else:
+                        pause = self.TUNE_BG_PAUSES[min(bg_step, len(self.TUNE_BG_PAUSES) - 1)]
+                        bg_step += 1
+                    if pause > 0 and queue and not self._cancel_tuning.is_set():
                         ac = self._cand(applied_id)
                         with self.lock:
                             self.state["tuning"]["pause_until"] = time.time() + pause
-                            self.state["tuning"]["current_name"] = ac["name"] if ac else ""
+                            self.state["tuning"]["current_name"] = ((ac["name"] if ac else "") +
+                                                                    (" (пауза после всплеска сети)" if burst_wait > 0 else ""))
                         self._cancel_tuning.wait(pause)
                         with self.lock:
                             self.state["tuning"]["pause_until"] = 0.0
@@ -2729,10 +2787,28 @@ class Engine:
                     if not ok:
                         self.add_log("err", f"Не удалось вернуть активную стратегию: {err}")
             elif best:
-                self.add_log("ok", f"Лучшая стратегия: «{best['name']}» (оценка {best['score']})")
-                ok, err = self.apply_candidate(best["id"], reason="tune", baseline=best["score"])
-                if not ok:
-                    self.add_log("err", f"Не удалось применить лучшую стратегию: {err}")
+                keep_id, keep_score = applied_id, applied_score
+                best_rank = float(best.get("rank") if best.get("rank") is not None else -1e9)
+                keep_better = bool(keep_id) and (best["id"] == keep_id or (
+                    keep_score is not None and best_rank <= float(keep_score)))
+                if keep_better:
+                    ac = self._cand(keep_id)
+                    if best["id"] != keep_id:
+                        self.add_log("ok", f"Лучший из проверенных «{best['name']}» (оценка {best['score']}) не лучше "
+                                           f"работающей «{ac['name'] if ac else keep_id}» — оставляю её")
+                    else:
+                        self.add_log("ok", f"Лучшая стратегия: «{best['name']}» (оценка {best['score']})")
+                    if self.state["status"].get("active_id") != keep_id:
+                        ok, err = self.apply_candidate(keep_id, reason="tune", baseline=keep_score)
+                        if not ok:
+                            self.add_log("err", f"Не удалось вернуть «{ac['name'] if ac else keep_id}»: {err}")
+                    elif not self.simulate and not self.winws.is_running():
+                        self._restore_candidate_engine(keep_id)
+                else:
+                    self.add_log("ok", f"Лучшая стратегия: «{best['name']}» (оценка {best['score']})")
+                    ok, err = self.apply_candidate(best["id"], reason="tune", baseline=best["score"])
+                    if not ok:
+                        self.add_log("err", f"Не удалось применить лучшую стратегию: {err}")
             else:
                 mode_after = self.state["settings"].get("engine_mode") or "winws2"
                 if mode_after == "orchestrator":
