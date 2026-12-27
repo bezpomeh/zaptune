@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.6"
+APP_VERSION = "1.4.7"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -183,7 +183,8 @@ FULL_PROBES = [
          8192, min_bytes=500, expect=(200,)),
     _tcp("roblox", "Roblox", "https://www.roblox.com/", "blocked", True, 1.0),
     _tcp("roblox_assets", "Roblox ассеты", "https://assetdelivery.roblox.com/", "blocked", True, 1.2),
-    _tcp("rbx_cf", "Roblox CDN (CloudFront)", "https://tr.rbxcdn.com/", "blocked", True, 1.2),
+    # CloudFront-хост tr.rbxcdn.com больше не резолвится (NXDOMAIN у DNS провайдера) — используем живой t0.rbxcdn.com
+    _tcp("rbx_cf", "Roblox CDN (CloudFront)", "https://t0.rbxcdn.com/", "blocked", True, 1.2),
     _tcp("rbx_akamai", "Roblox CDN (Akamai)", "https://c0.rbxcdn.com/", "blocked", True, 1.2),
     # Steam: магазин (с докачкой тела), сообщество и список серверов подключения (GetCMList)
     _tcp("steam", "Steam (магазин)", "https://store.steampowered.com/", "blocked", True, 1.0,
@@ -1552,7 +1553,7 @@ class Engine:
             "monitor": {"health": 0, "baseline": 0, "score": 0, "last_check": None,
                         "next_check": None, "consecutive_bad": 0, "cooldown_until": 0,
                         "probes": [], "history": [], "degraded_reason": "",
-                        "last_result": {}, "checks": 0, "retunes": 0},
+                        "last_result": {}, "checks": 0, "retunes": 0, "accepted_fail_ids": []},
             "diagnostics": {"running": False, "at": None, "probes": [], "summary": None},
             "orchestrator": {"active": False, "mode": "winws2", "pool": [], "pos": 0, "switches": 0,
                              "retunes": 0, "locked": False, "candidate": "", "journal": []},
@@ -1579,7 +1580,7 @@ class Engine:
             mon = data.get("monitor")
             if isinstance(mon, dict):
                 for k in ("baseline", "score", "health", "history", "checks", "retunes",
-                          "probes", "last_result", "last_check"):
+                          "probes", "last_result", "last_check", "accepted_fail_ids"):
                     if k in mon:
                         self.state["monitor"][k] = mon[k]
             orch = data.get("orchestrator")
@@ -1605,7 +1606,7 @@ class Engine:
                 "best_id": self.state["tuning"]["best_id"],
                 "monitor": {k: self.state["monitor"].get(k) for k in
                             ("baseline", "score", "health", "history", "checks", "retunes",
-                             "probes", "last_result", "last_check")},
+                             "probes", "last_result", "last_check", "accepted_fail_ids")},
                 "orchestrator": {k: orch.get(k) for k in
                                  ("pool", "pos", "switches", "retunes", "locked", "candidate", "journal")},
             }
@@ -1972,39 +1973,49 @@ class Engine:
                 res.append(r)
         return res
 
-    # Во время подбора: насколько оценка кандидата должна превысить оценку работающей сейчас стратегии,
-    # чтобы применить его сразу (не дожидаясь конца подбора); и порог, если оценка текущей неизвестна.
+    # Во время подбора: насколько эффективная оценка (rank = оценка минус штрафы за критические/обычные
+    # провалы и голос) кандидата должна превысить оценку работающей сейчас стратегии, чтобы применить
+    # его сразу; и порог, если оценка текущей неизвестна.
     LIVE_APPLY_MARGIN = 3.0
     LIVE_APPLY_MIN_SCORE = 60.0
 
     def _current_engine_score(self):
-        """(id, оценка) стратегии, которая работает сейчас — база для сравнения во время подбора."""
+        """(id, эффективная оценка) стратегии, которая работает сейчас — база для сравнения во время подбора.
+
+        Сравниваем по rank, а не по score: у «сломанной» стратегии с критическим провалом
+        rank = score − 18, поэтому первая же стратегия без критических провалов (rank = score)
+        оказывается лучше и применяется сразу, даже если её score ниже.
+        """
         with self.lock:
             mon = self.state["monitor"]
             active = self.state["status"].get("active_id")
             cur = None
-            if mon.get("last_check") and mon.get("score") is not None:
-                cur = float(mon["score"])
+            if mon.get("last_check"):
+                lr = mon.get("last_result") or {}
+                if lr.get("rank") is not None:
+                    cur = float(lr["rank"])
+                elif mon.get("score") is not None:
+                    cur = float(mon["score"]) - 22.0 * float(lr.get("crit_fail") or 0)
             if cur is None:
                 for r in self.state["tuning"]["results"]:
                     if r.get("id") == active and r.get("score") is not None:
-                        cur = float(r["score"])
+                        cur = float(r["rank"] if r.get("rank") is not None else r["score"])
                         break
             if cur is None and mon.get("baseline"):
                 cur = float(mon["baseline"])
             return active, cur
 
-    def _live_better(self, sc: dict, cur_score) -> bool:
-        """Кандидат лучше работающей сейчас стратегии: без критических провалов и оценка выше с запасом."""
-        if not sc or sc.get("crit_fail", 0) > 0:
+    def _live_better(self, sc: dict, cur_eff) -> bool:
+        """Кандидат лучше работающей сейчас стратегии: его rank выше эффективной оценки текущей с запасом."""
+        if not sc or sc.get("score") is None:
             return False
         try:
-            score = float(sc.get("score") or 0.0)
+            eff = float(sc.get("rank") if sc.get("rank") is not None else sc.get("score") or 0.0)
         except Exception:
             return False
-        if cur_score is None:
-            return score >= self.LIVE_APPLY_MIN_SCORE
-        return score >= float(cur_score) + self.LIVE_APPLY_MARGIN
+        if cur_eff is None:
+            return eff >= self.LIVE_APPLY_MIN_SCORE
+        return eff >= float(cur_eff) + self.LIVE_APPLY_MARGIN and eff > 0.0
 
     # Паузы между проверками оставшихся кандидатов, когда лучшая стратегия уже применена и работает:
     # сначала быстро (вдруг следующая ещё лучше), затем всё реже, чтобы не мешать работе (до 30 с).
@@ -2380,9 +2391,20 @@ class Engine:
                             baseline = r["score"]
                             break
         with self.lock:
+            prev_active = self.state["status"].get("active_id")
+            if reason in ("startup", "vpn", "cancel") and prev_active == "orchestra":
+                accepted = list(self.state["monitor"].get("accepted_fail_ids") or [])
+            elif reason == "auto":
+                # автоматический перезапуск: те провалы, что есть прямо сейчас, считаем уже принятыми,
+                # чтобы не перезапускать оркестратор по кругу из-за сервиса, который не работает ни у кого
+                accepted = sorted({p["id"] for p in (self.state["monitor"].get("probes") or [])
+                                   if not p.get("ok") and p.get("id") in QUICK_IDS})
+            else:
+                accepted = []
             self.state["status"]["active_id"] = "orchestra"
             self.state["status"]["engine_off"] = False
             self.state["status"]["mode"] = "monitoring" if self.state["settings"]["monitor_enabled"] else "idle"
+            self.state["monitor"]["accepted_fail_ids"] = accepted
             self.state["monitor"]["consecutive_bad"] = 0
             self.state["monitor"]["degraded_reason"] = ""
             self.state["monitor"]["last_check"] = None
@@ -3020,6 +3042,24 @@ class Engine:
             self.add_log("warn", f"Оркестратор: ошибка проверки хостов: {e}")
 
     # ---------- apply ----------
+    def _accepted_ids_for(self, cid, prev_active=None) -> list:
+        """id проб, которые проваливаются у выбранной стратегии и считаются «уже принятыми».
+
+        Если сервис не работает ни под одной стратегией (например, домен не резолвится или
+        заблокирован без обхода), мониторинг не должен запускать бесконечный переподбор:
+        такие провалы запоминаются для активной стратегии, и плохой проверкой считаются
+        только НОВЫЕ провалы (или ухудшение оценки ниже порога).
+        """
+        if prev_active == cid:
+            # та же стратегия применяется повторно (запуск, VPN, отмена) — помним, что уже принято
+            return list(self.state["monitor"].get("accepted_fail_ids") or [])
+        for r in self.state["tuning"]["results"]:
+            if r.get("id") == cid and r.get("probes"):
+                return sorted({p["id"] for p in r["probes"]
+                               if not p.get("ok") and p.get("id") in QUICK_IDS
+                               and (p.get("critical") or p.get("category") == "normal" or p.get("type") == "stun")})
+        return []
+
     def apply_candidate(self, cid, reason="manual", baseline=None, during_tuning=False):
         with self.lock:
             if not self.allow_control:
@@ -3061,10 +3101,13 @@ class Engine:
                         baseline = r["score"]
                         break
         with self.lock:
+            prev_active = self.state["status"].get("active_id")
+            accepted = self._accepted_ids_for(cid, prev_active)
             self.state["status"]["active_id"] = cid
             self.state["status"]["engine_off"] = False
             self.state["status"]["mode"] = ("tuning" if (during_tuning and self.state["tuning"]["running"])
                                             else ("monitoring" if self.state["settings"]["monitor_enabled"] else "idle"))
+            self.state["monitor"]["accepted_fail_ids"] = accepted
             self.state["monitor"]["consecutive_bad"] = 0
             self.state["monitor"]["degraded_reason"] = ""
             self.state["monitor"]["last_check"] = None
@@ -3236,15 +3279,32 @@ class Engine:
                 if not mon["baseline"] or mon["baseline"] <= 0:
                     mon["baseline"] = sc["score"]
                 baseline = float(mon["baseline"])
+                # провалы, уже принятые для активной стратегии (сервис не работает ни под одной стратегией —
+                # см. accepted_fail_ids), не считаем новой деградацией: иначе переподбор шёл бы по кругу
+                accepted = set(mon.get("accepted_fail_ids") or [])
+                failed_new = [p for p in probes if not p.get("ok") and p.get("id") not in accepted]
+                crit_new = sum(1 for p in failed_new if p.get("critical"))
+                normal_new = sum(1 for p in failed_new if p.get("category") == "normal")
                 bad_reasons = []
-                if sc["crit_fail"] > 0:
-                    bad_reasons.append(f"критичных провалов: {sc['crit_fail']}")
-                if sc["normal_fail"] > 0:
-                    bad_reasons.append(f"обычные сайты: {sc['normal_fail']}")
-                if sc["voice_rtt"] is not None and sc["voice_rtt"] > 500:
-                    bad_reasons.append(f"голос RTT {sc['voice_rtt']} мс")
-                if sc["voice_loss"] and sc["voice_loss"] > 0.34:
-                    bad_reasons.append(f"потери UDP {int(sc['voice_loss'] * 100)}%")
+                if crit_new > 0:
+                    bad_reasons.append(f"критичных провалов: {crit_new}")
+                if normal_new > 0:
+                    bad_reasons.append(f"обычные сайты: {normal_new}")
+                # голос — по непринятым провалам (принятый резервный STUN не должен «ломать» проверку)
+                v_ok = [p for p in probes if p.get("type") == "stun" and p.get("ok")]
+                v_fail = [p for p in probes if p.get("type") == "stun" and not p.get("ok")
+                          and (p.get("critical") or p.get("id") not in accepted)]
+                v_tries = sum(int(p.get("tries") or 0) for p in v_ok) + sum(int(p.get("tries") or 0) for p in v_fail)
+                v_repl = sum(int(p.get("replies") or 0) for p in v_ok)
+                v_loss = (1.0 - v_repl / float(v_tries)) if v_tries else 0.0
+                v_rtts = [(float(p["rtt_ms"]), float(p.get("weight") or 1.0))
+                          for p in v_ok if p.get("rtt_ms") is not None]
+                v_w = sum(w for _, w in v_rtts)
+                v_rtt = (sum(r * w for r, w in v_rtts) / v_w) if v_w else None
+                if v_rtt is not None and v_rtt > 500:
+                    bad_reasons.append(f"голос RTT {round(v_rtt, 1)} мс")
+                if v_loss and v_loss > 0.34:
+                    bad_reasons.append(f"потери UDP {int(v_loss * 100)}%")
                 if baseline and sc["score"] < max(55.0, baseline * 0.72):
                     bad_reasons.append(f"оценка {sc['score']} < {round(max(55.0, baseline * 0.72), 1)}")
                 bad = bool(bad_reasons)
