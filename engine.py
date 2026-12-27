@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.15"
+APP_VERSION = "1.4.16"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1240,6 +1240,34 @@ def score_results(results: list) -> dict:
 # winws2
 # ---------------------------------------------------------------------------
 
+_RU_UDP_PASS_ARGS = ["--name=ZapTune_RU_UDP_Pass", "--filter-udp=443-65535",
+                     "--ipset=lists/ipset-ru.txt", "--lua-desync=pass"]
+_PROFILE_LINE_PREFIXES = ("--name=", "'--name=", "--filter-", "--hostlist", "--ipset", "--payload=",
+                          "--lua-desync=", "--out-range", "--in-range", "--skip")
+
+
+def _insert_ru_udp_pass(args: list) -> list:
+    """Перед первым профилем пресета добавить pass для UDP к российским IP (lists/ipset-ru.txt).
+
+    Широкие UDP-правила некоторых пресетов (например, в «by tryapochka v3»: fake stun_pat ×10
+    на все UDP 443-65535) ломают HTTP/3 (QUIC) к сайтам рунета — браузер «думает» несколько секунд
+    перед откатом на TCP. RU-трафик десинкать не нужно, а Roblox CDN (Cloudflare/Akamai) в
+    ipset-ru не входит, поэтому Roblox продолжает обрабатываться правилами пресета как раньше."""
+    if not args or any(a == "--name=ZapTune_RU_UDP_Pass" for a in args):
+        return args
+    idx_new = next((k for k, a in enumerate(args) if a.strip() == "--new"), len(args))
+    first_prof = next((k for k in range(idx_new)
+                       if args[k].lstrip().startswith(_PROFILE_LINE_PREFIXES)), None)
+    if first_prof is not None:
+        # первый профиль начинается в блоке глобальных опций (без ведущего --new) —
+        # вставляем свой профиль перед ним и закрываем его «--new»
+        return args[:first_prof] + _RU_UDP_PASS_ARGS + ["--new"] + args[first_prof:]
+    if idx_new < len(args):
+        # первый блок — только глобальные опции: наш профиль встаёт сразу после них
+        return args[:idx_new] + _RU_UDP_PASS_ARGS + args[idx_new:]
+    return args
+
+
 def transform_preset(preset_path: Path, out_path: Path) -> Path:
     """Повторяет преобразование пресета в конфиг winws2, как это делает GUI."""
     text = preset_path.read_text(encoding="utf-8", errors="replace")
@@ -1251,6 +1279,7 @@ def transform_preset(preset_path: Path, out_path: Path) -> Path:
         if line.startswith("--name=") and (" " in line or any(ord(c) > 127 for c in line)):
             line = "'" + line + "'"
         out.append(line)
+    out = _insert_ru_udp_pass(out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     return out_path
