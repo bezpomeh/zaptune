@@ -21,7 +21,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import orch
 import orchestra
@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.4.11"
+APP_VERSION = "1.4.12"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -155,6 +155,13 @@ def _ytvideo(pid, name, video_id="dQw4w9WgXcQ", category="blocked", critical=Tru
                 critical=critical, weight=weight, min_bytes=min_bytes, body_wait=body_wait)
 
 
+def _rbxcontent(pid, name, mode="thumb", url="", category="blocked", critical=True, weight=1.2, **opts):
+    spec = dict(id=pid, name=name, type="rbxcontent", mode=mode, url=url, category=category,
+                critical=critical, weight=weight)
+    spec.update(opts)
+    return spec
+
+
 def _stun(pid, name, host, port, category="voice", critical=True, weight=1.0):
     return dict(id=pid, name=name, type="stun", host=host, port=port,
                 category=category, critical=critical, weight=weight)
@@ -181,11 +188,18 @@ FULL_PROBES = [
     _ws("discord_ws", "Discord Gateway (WebSocket)", "gateway.discord.gg", "/?v=10&encoding=json", "blocked", True, 1.0),
     _tcp("discord_cdn", "Discord CDN", "https://cdn.discordapp.com/embed/avatars/0.png", "blocked", False, 0.6,
          8192, min_bytes=500, expect=(200,)),
-    _tcp("roblox", "Roblox", "https://www.roblox.com/", "blocked", True, 1.0),
-    _tcp("roblox_assets", "Roblox ассеты", "https://assetdelivery.roblox.com/", "blocked", True, 1.2),
-    # CloudFront-хост tr.rbxcdn.com больше не резолвится (NXDOMAIN у DNS провайдера) — используем живой t0.rbxcdn.com
-    _tcp("rbx_cf", "Roblox CDN (CloudFront)", "https://t0.rbxcdn.com/", "blocked", True, 1.2),
-    _tcp("rbx_akamai", "Roblox CDN (Akamai)", "https://c0.rbxcdn.com/", "blocked", True, 1.2),
+    # Roblox: проверяем реальную загрузку контента (сайт с докачкой тела, API аватара, миниатюра
+    # аватара/скина PNG с *.rbxcdn.com, ассет через assetdelivery → CDN) — иначе «всё работает»,
+    # а в игре не грузятся скины игроков и GUI
+    _tcp("roblox", "Roblox (сайт)", "https://www.roblox.com/", "blocked", True, 1.0,
+         65536, min_bytes=16384, body_wait=2.0, expect=(200,)),
+    _tcp("roblox_api", "Roblox API (аватар)", "https://avatar.roblox.com/v1/users/1/avatar", "blocked", False, 0.6,
+         8192, min_bytes=300, expect=(200,), body_contains="assets"),
+    _rbxcontent("roblox_assets", "Roblox ассеты (assetdelivery → CDN)", "asset",
+                "https://assetdelivery.roblox.com/v1/asset/?id=1818", "blocked", True, 1.3, min_bytes=65536),
+    _rbxcontent("rbx_cf", "Roblox скины/GUI (миниатюра → rbxcdn)", "thumb", "",
+                "blocked", True, 1.1, min_bytes=8000),
+    _tcp("rbx_akamai", "Roblox CDN (Akamai)", "https://c0.rbxcdn.com/", "blocked", True, 0.8),
     # Steam: магазин (с докачкой тела), сообщество и список серверов подключения (GetCMList)
     _tcp("steam", "Steam (магазин)", "https://store.steampowered.com/", "blocked", True, 1.0,
          read=65536, min_bytes=16384, body_wait=2.5),
@@ -745,6 +759,135 @@ class Prober:
         res["ok"] = True
         return res
 
+    def rbxcontent(self, spec: dict, timeout: float = 5.0) -> dict:
+        """Реальная загрузка контента Roblox: миниатюра аватара/скина (thumbnails API → PNG с *.rbxcdn.com)
+        или ассет (assetdelivery.roblox.com → редирект на CDN → байты). Ловит случай «пробы зелёные,
+        а в игре не грузятся скины игроков и GUI»."""
+        mode = spec.get("mode") or "thumb"
+        read_deadline = float(spec.get("read_deadline") or 5.0)
+        res = {
+            "id": spec["id"], "name": spec["name"], "type": "rbxcontent", "mode": mode,
+            "category": spec["category"], "critical": spec["critical"], "weight": spec["weight"],
+            "url": "", "host": "", "port": 443, "ok": False, "status": 0, "ttfb_ms": None,
+            "tls_ms": None, "conn_ms": None, "total_ms": None, "speed_kbps": None, "bytes": 0, "error": "",
+        }
+        t0 = time.perf_counter()
+
+        def req(url):
+            u = urlsplit(url)
+            return _https_exchange(u.hostname or "", "GET",
+                                   (u.path or "/") + (("?" + u.query) if u.query else ""),
+                                   {"Accept": "*/*"}, timeout=timeout,
+                                   max_bytes=spec.get("max_bytes", 600000), read_deadline=read_deadline)
+
+        try:
+            if mode == "thumb":
+                start = ("https://thumbnails.roblox.com/v1/users/avatar?userIds=1&size=420x420"
+                         "&format=Png&isCircular=false")
+            else:
+                start = spec.get("url") or "https://assetdelivery.roblox.com/v1/asset/?id=1818"
+            res["url"] = start
+            res["host"] = urlsplit(start).hostname or ""
+            target, r = start, None
+            for hop in range(4):
+                r = req(target)
+                res["conn_ms"], res["tls_ms"] = r.get("conn_ms"), r.get("tls_ms")
+                res["status"] = int(r.get("status") or 0)
+                if r.get("error"):
+                    res["error"] = ("" if hop == 0 else "редирект: ") + str(r["error"])
+                    res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                    return res
+                if res["status"] in (301, 302, 303, 307, 308):
+                    hdrs = r.get("headers") or {}
+                    loc = hdrs.get(b"location") or hdrs.get("location") or b""
+                    if isinstance(loc, str):
+                        loc = loc.encode("latin1", "replace")
+                    loc = loc.decode("utf-8", "replace").strip()
+                    if not loc:
+                        res["error"] = f"HTTP {res['status']} без Location"
+                        res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                        return res
+                    target = urljoin(target, loc)
+                    res["url"] = target
+                    continue
+                break
+            else:
+                res["error"] = "слишком много редиректов"
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            body = bytes((r or {}).get("body") or b"")
+            st = int((r or {}).get("status") or 0)
+            res["host"] = urlsplit(target).hostname or res["host"]
+            res["ttfb_ms"] = (r or {}).get("first_ms")
+            if st not in (200, 206):
+                res["error"] = f"HTTP {st}"
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                return res
+            if mode == "thumb":
+                if b'"imageUrl"' not in body:
+                    res["error"] = "в ответе API нет imageUrl"
+                    res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                    return res
+                try:
+                    items = (json.loads(body.decode("utf-8", "replace")).get("data") or [])
+                    img = next((it.get("imageUrl") for it in items if isinstance(it, dict) and it.get("imageUrl")), "")
+                except Exception:
+                    img = ""
+                if not img:
+                    res["error"] = "API не вернул ссылку на изображение"
+                    res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                    return res
+                r2 = req(img)
+                res["status"] = int(r2.get("status") or 0)
+                res["host"] = urlsplit(img).hostname or res["host"]
+                res["url"] = img
+                res["conn_ms"], res["tls_ms"] = r2.get("conn_ms"), r2.get("tls_ms")
+                res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+                if r2.get("error"):
+                    res["error"] = "картинка: " + str(r2["error"])
+                    return res
+                body = bytes(r2.get("body") or b"")
+                res["ttfb_ms"] = r2.get("first_ms")
+                if res["status"] != 200:
+                    res["error"] = f"картинка: HTTP {res['status']}"
+                    return res
+                if not body.startswith(b"\x89PNG"):
+                    res["error"] = "картинка: это не PNG"
+                    return res
+                need = int(spec.get("min_bytes") or 8000)
+                res["bytes"] = len(body)
+                if len(body) < need:
+                    res["error"] = f"картинка не догрузилась: {len(body)} из ≥{need} Б"
+                    return res
+                res["ok"] = True
+                return res
+            hdrs = (r or {}).get("headers") or {}
+            te = str(hdrs.get(b"transfer-encoding") or "")
+            try:
+                cl_i = int(str(hdrs.get(b"content-length") or "0"))
+            except Exception:
+                cl_i = 0
+            low = body[:512].lstrip().lower()
+            if low.startswith(b"<!doctype") or low.startswith(b"<html"):
+                res["error"] = "вместо ассета пришла HTML-страница"
+                return res
+            cap = int(spec.get("max_bytes", 600000))
+            if cl_i and "chunked" not in te.lower() and len(body) < min(cl_i, cap) - 1024:
+                res["bytes"] = len(body)
+                res["error"] = f"ассет не догрузился: {len(body)} из {cl_i} Б"
+                return res
+            need = int(spec.get("min_bytes") or 65536)
+            res["bytes"] = len(body)
+            if len(body) < need:
+                res["error"] = f"ассет не догрузился: {len(body)} из ≥{need} Б"
+                return res
+            res["ok"] = True
+            return res
+        except Exception as e:  # noqa: BLE001
+            res["error"] = (type(e).__name__ + ": " + str(e))[:70]
+            res["total_ms"] = round((time.perf_counter() - t0) * 1000)
+            return res
+
     def stun(self, spec: dict, tries: int = 3, timeout: float = 1.2) -> dict:
         host = spec["host"]
         port = int(spec["port"])
@@ -811,6 +954,8 @@ def run_suite(probes_spec, prober: Prober | None = None, timeout: float = 5.0) -
             return prober.ws(spec, timeout=timeout)
         if spec.get("type") == "ytvideo":
             return prober.ytvideo(spec, timeout=timeout)
+        if spec.get("type") == "rbxcontent":
+            return prober.rbxcontent(spec, timeout=timeout)
         return prober.tcp(spec, timeout=timeout)
 
     workers = min(10, max(4, len(probes_spec)))
@@ -1369,6 +1514,10 @@ class Engine:
         self._stop = threading.Event()
         self._cancel_tuning = threading.Event()
         self._diag_lock = threading.Lock()
+        # сериализует остановку/запуск winws2 (apply_candidate, монитор, отмена подбора, оркестратор):
+        # без него монитор мог перезапустить winws2 в момент между kill и start и убить только что
+        # запущенный процесс (наблюдалось при отмене подбора: «Не удалось вернуть активную стратегию»)
+        self._engine_lock = threading.RLock()
         self._prober = Prober()
         self._tuning_thread = None
         self._monitor_thread = None
@@ -1713,6 +1862,8 @@ class Engine:
         try:
             snap["orchestrator"]["official"] = (snap["settings"].get("engine_mode") == "orchestrator")
             snap["orchestrator"]["config"] = self.state["orchestrator"].get("config", "")
+            if snap["orchestrator"]["official"]:
+                snap["orchestrator"]["events"] = self._orchestra_events_snapshot(40)
         except Exception:
             pass
         try:
@@ -1902,6 +2053,10 @@ class Engine:
         with self.lock:
             if not self.allow_control:
                 return False, "Нужны права администратора"
+            if (self.state["settings"].get("engine_mode") or "winws2") == "orchestrator":
+                return False, ("Официальный оркестратор Zapret сам подбирает стратегии для каждого соединения — "
+                               "общий перебор пресетов winws2 в этом режиме не используется "
+                               "(он нужен только для классического движка winws2)")
             if self.state["tuning"]["running"]:
                 return False, "Подбор уже идёт"
             if getattr(self, "_host_running", False):
@@ -1928,11 +2083,12 @@ class Engine:
                 self.state["monitor"]["cooldown_until"] = time.time() + 300
         self.add_log("info", "Запуск автоподбора стратегий" + (" (фоновый переподбор из-за деградации)" if reason == "auto" else ""))
         if not self.simulate:
-            if self.winws.official_gui_running():
-                self.winws.kill_official()
-                self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
-                threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
-            self.winws.kill_winws()
+            with self._engine_lock:
+                if self.winws.official_gui_running():
+                    self.winws.kill_official()
+                    self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                    threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+                self.winws.kill_winws()
         self._tuning_thread = threading.Thread(target=self._tuning_worker, args=(reason,), daemon=True)
         self._tuning_thread.start()
         return True, ""
@@ -2080,9 +2236,10 @@ class Engine:
                              overrides=self._active_overrides(cand) or None)
             return True, ""
         try:
-            self.winws.kill_winws()
-            return self.winws.start(Path(cand["preset"]), cand["id"], cand,
-                                    overrides=self._active_overrides(cand) or None)
+            with self._engine_lock:
+                self.winws.kill_winws()
+                return self.winws.start(Path(cand["preset"]), cand["id"], cand,
+                                        overrides=self._active_overrides(cand) or None)
         except Exception as e:  # noqa: BLE001
             return False, str(e)
 
@@ -2098,13 +2255,18 @@ class Engine:
         # «лучший на текущий момент» применяется сразу, как только находится лучше работающей стратегии;
         # подбор при этом продолжается: после проверки очередного кандидата winws2 возвращается к лучшей
         # применённой стратегии и делает паузу, чтобы она реально работала, пока идёт подбор
-        live_ok = (self.state["settings"].get("engine_mode") or "winws2") != "orchestrator"
-        applied_id, applied_score = self._current_engine_score() if live_ok else (None, None)
+        applied_id, applied_score = self._current_engine_score()
+        live_ok = True
         live_applied = False
         bg_step = 0
         try:
             for idx, cand in enumerate(cands):
                 if self._cancel_tuning.is_set():
+                    break
+                if (self.state["settings"].get("engine_mode") or "winws2") == "orchestrator":
+                    # движок переключили на официальный оркестратор Zapret — перебор пресетов winws2
+                    # больше не нужен и только мешал бы оркестратору перезапусками winws2
+                    self.add_log("info", "Подбор пресетов winws2 остановлен: движок переключён на официальный оркестратор Zapret")
                     break
                 with self.lock:
                     self.state["tuning"]["current_index"] = idx
@@ -2123,17 +2285,18 @@ class Engine:
                         preset = Path(cand["preset"])
                         if not preset.is_file():
                             raise RuntimeError(f"нет файла пресета: {preset}")
-                        ok, err = self.winws.start(preset, cand["id"], cand)
+                        with self._engine_lock:
+                            ok, err = self.winws.start(preset, cand["id"], cand)
                         if not ok:
                             entry.update({"status": "invalid", "error": err[:300]})
                             self.add_log("err", f"Кандидат «{cand['name']}» не запустился: {err[:160]}")
                         else:
                             probes = run_suite(FULL_PROBES, self._prober)
-                            if self._cancel_tuning.is_set():
+                            with self._engine_lock:
                                 self.winws.stop_ours()
+                            if self._cancel_tuning.is_set():
                                 entry.update({"status": "pending"})
                                 break
-                            self.winws.stop_ours()
                             sc = score_results(probes)
                             entry.update({"status": "done", "score": sc["score"], "rank": sc["rank"],
                                           "metrics": sc, "probes": probes})
@@ -2144,7 +2307,8 @@ class Engine:
                     self.add_log("err", f"Ошибка теста «{cand['name']}»: {e}")
                     if not self.simulate:
                         try:
-                            self.winws.stop_ours()
+                            with self._engine_lock:
+                                self.winws.stop_ours()
                         except Exception:
                             pass
                 self._publish_results(results)
@@ -2224,7 +2388,12 @@ class Engine:
                 if not ok:
                     self.add_log("err", f"Не удалось применить лучшую стратегию: {err}")
             else:
-                self.add_log("err", "Ни одна стратегия не прошла тестирование")
+                mode_after = self.state["settings"].get("engine_mode") or "winws2"
+                if mode_after == "orchestrator":
+                    self.add_log("info", "Подбор прерван переключением движка — запускаю официальный оркестратор Zapret")
+                    self._apply_official_orchestra(reason="tune")
+                else:
+                    self.add_log("err", "Ни одна стратегия не прошла тестирование")
             self._persist()
 
     # ---------- orchestrator (собственный движок ZapTune) ----------
@@ -2318,9 +2487,37 @@ class Engine:
                 self.add_log("err", f"Оркестратор: не удалось применить «{cand['name']}»: {err[:140]}")
             return False
 
+    def _stop_tuning_and_wait(self, timeout: float = 30.0):
+        """Остановить идущий подбор пресетов winws2 и дождаться завершения его потока.
+
+        Подбор перезапускает winws2 на каждом кандидате, поэтому переключение движка при идущем
+        подборе без его остановки ломало бы работу (особенно официальному оркестратору).
+        """
+        th = self._tuning_thread
+        if not self.state["tuning"]["running"] and not (th is not None and th.is_alive()):
+            return
+        with self.lock:
+            was_running = bool(self.state["tuning"]["running"])
+        if was_running:
+            self.add_log("warn", "Переключение движка: сначала останавливаю идущий подбор пресетов winws2")
+        self._cancel_tuning.set()
+        if th is not None and th is not threading.current_thread() and th.is_alive():
+            th.join(timeout=timeout)
+        # подбор для хоста тоже перебирает пресеты и перезапускает winws2
+        try:
+            if getattr(self, "_host_running", False):
+                self._host_cancel.set()
+                ht = getattr(self, "_host_thread", None)
+                if ht is not None and ht is not threading.current_thread():
+                    ht.join(timeout=10.0)
+        except Exception:
+            pass
+
     def set_engine_mode(self, mode: str):
         if mode not in ("winws2", "orchestrator"):
             return False, "Неизвестный движок"
+        # при идущем подборе пресетов winws2 сначала штатно останавливаем его и ждём завершения
+        self._stop_tuning_and_wait()
         apply_after = None
         with self.lock:
             old = self.state["settings"].get("engine_mode")
@@ -2394,6 +2591,61 @@ class Engine:
             return self.apply_candidate(active, reason=reason)
         return False, ""
 
+    def _orchestra_events_snapshot(self, limit: int = 40) -> dict:
+        """Последние события официального оркестратора Zapret (data\\orchestra\\events.jsonl) для журнала в UI.
+
+        Оркестратор пишет туда каждое решение по ЛЮБОМУ соединению (не только из списка проверок):
+        choose (какая стратегия выбрана), success/fail (чем закончилось), lock (стратегия закреплена
+        за сайтом), tunnel, resumed и т.д.
+        """
+        path = DATA_DIR / "orchestra" / "events.jsonl"
+        res = {"events": [], "total": 0, "success": 0, "fail": 0, "lock": 0, "hosts": 0, "apps": 0,
+               "strategies": 0, "path": str(path), "size": 0, "updated": None}
+        try:
+            if not path.is_file():
+                return res
+            size = path.stat().st_size
+            res["size"] = size
+            res["updated"] = path.stat().st_mtime
+            with open(path, "rb") as f:
+                f.seek(max(0, size - 262144))
+                raw = f.read().decode("utf-8", "replace")
+            all_ev = []
+            for ln in raw.splitlines():
+                ln = ln.strip()
+                if not ln:
+                    continue
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue  # первая строка может быть обрезана
+                if isinstance(e, dict):
+                    all_ev.append(e)
+            res["total"] = len(all_ev)
+            hosts, apps, strats = set(), set(), set()
+            for e in all_ev:
+                ev = str(e.get("ev") or "")
+                if ev == "success":
+                    res["success"] += 1
+                elif ev == "fail":
+                    res["fail"] += 1
+                elif ev == "lock":
+                    res["lock"] += 1
+                if e.get("host"):
+                    hosts.add(str(e["host"]))
+                if e.get("app"):
+                    apps.add(str(e["app"]))
+                if e.get("strategy"):
+                    strats.add(str(e["strategy"]))
+            res["hosts"], res["apps"], res["strategies"] = len(hosts), len(apps), len(strats)
+            keep = ("t", "ev", "pool", "host", "strategy", "ok", "fail", "n", "why", "app", "ip", "port",
+                    "ttfb", "dur", "in", "out", "sni", "name", "sec", "guess", "whole", "wait")
+            for e in all_ev[-limit:]:
+                res["events"].append({k: e.get(k) for k in keep if k in e})
+        except Exception:
+            pass
+        return res
+
     def _orchestra_template_dir(self):
         try:
             return orchestra.template_dir(APP_DIR, RESOURCE_DIR)
@@ -2424,10 +2676,11 @@ class Engine:
         except Exception as e:  # noqa: BLE001
             return False, f"ошибка сборки orchestra runtime: {e}"
         if not self.simulate:
-            if self.winws.official_gui_running():
-                self.winws.kill_official()
-                self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
-            ok, err = self.winws.start_orchestra(cfg)
+            with self._engine_lock:
+                if self.winws.official_gui_running():
+                    self.winws.kill_official()
+                    self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                ok, err = self.winws.start_orchestra(cfg)
             if not ok:
                 self.add_log("err", f"Не удалось запустить оркестратор Zapret: {err[:200]}")
                 return False, err
@@ -2656,14 +2909,15 @@ class Engine:
                 return False, "Идёт автоподбор — сначала остановите подбор"
             if self._host_running:
                 return False, "Идёт подбор для хоста — дождитесь завершения"
-        try:
-            self.winws.stop_ours()
-        except Exception:
-            pass
-        with self.lock:
-            self.state["status"]["engine_off"] = True
-            self.state["status"]["mode"] = "stopped"
-            self.state["monitor"]["next_check"] = time.time() + 10 ** 8
+        with self._engine_lock:
+            with self.lock:
+                self.state["status"]["engine_off"] = True
+                self.state["status"]["mode"] = "stopped"
+                self.state["monitor"]["next_check"] = time.time() + 10 ** 8
+            try:
+                self.winws.stop_ours()
+            except Exception:
+                pass
         self._orch_journal("engine_stop")
         self.add_log("warn", "Движок остановлен вручную: winws2 остановлен, фоновый мониторинг на паузе")
         self._persist()
@@ -2917,7 +3171,8 @@ class Engine:
             return
         ov = self._active_overrides(cand)
         try:
-            ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand, overrides=ov or None)
+            with self._engine_lock:
+                ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand, overrides=ov or None)
             if not ok:
                 self.add_log("err", f"Не удалось перезапустить «{cand['name']}» с per-host правилами: {err[:160]}")
         except Exception as e:  # noqa: BLE001
@@ -3132,19 +3387,20 @@ class Engine:
         if official:
             return self._apply_official_orchestra(reason=reason, baseline=baseline)
         overrides = self._active_overrides(cand)
-        if not self.simulate:
-            if self.winws.official_gui_running():
-                self.winws.kill_official()
-                self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
-            self.winws.kill_winws()
-            ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand, overrides=overrides or None)
-            if not ok:
-                self.add_log("err", f"Не удалось запустить «{cand['name']}»: {err[:200]}")
-                return False, err
-            # официальный GUI (и его Telegram-прокси) мог быть только что закрыт — поднимаем свой
-            threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
-        else:
-            self.winws.start(Path(cand["preset"] or cand["name"]), cand["id"], cand, overrides=overrides or None)
+        with self._engine_lock:
+            if not self.simulate:
+                if self.winws.official_gui_running():
+                    self.winws.kill_official()
+                    self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                self.winws.kill_winws()
+                ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand, overrides=overrides or None)
+                if not ok:
+                    self.add_log("err", f"Не удалось запустить «{cand['name']}»: {err[:200]}")
+                    return False, err
+                # официальный GUI (и его Telegram-прокси) мог быть только что закрыт — поднимаем свой
+                threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+            else:
+                self.winws.start(Path(cand["preset"] or cand["name"]), cand["id"], cand, overrides=overrides or None)
 
         if baseline is None:
             with self.lock:
@@ -3184,12 +3440,13 @@ class Engine:
             return False, "Симуляция"
         if not self.admin:
             return False, "Нужны права администратора"
-        if self.winws.official_gui_running():
-            self.winws.kill_official()
-            self.add_log("warn", "Официальный Zapret GUI и его winws2 закрыты")
-            threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
-            return True, ""
-        self.winws.kill_winws()
+        with self._engine_lock:
+            if self.winws.official_gui_running():
+                self.winws.kill_official()
+                self.add_log("warn", "Официальный Zapret GUI и его winws2 закрыты")
+                threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
+                return True, ""
+            self.winws.kill_winws()
         return True, ""
 
     # ---------- diagnostics ----------
@@ -3289,25 +3546,33 @@ class Engine:
                 return
             # если winws2 неожиданно упал — перезапускаем активную стратегию
             if not self.simulate and not self.winws.is_running():
-                if active == "orchestra" or settings.get("engine_mode") == "orchestrator":
-                    self.add_log("warn", "winws2 не запущен — перезапускаю официальный оркестратор Zapret")
-                    ok, err = self._apply_official_orchestra(reason="auto", baseline=self.state["monitor"].get("baseline"))
-                    if not ok:
-                        self.add_log("err", f"Перезапуск не удался: {str(err)[:160]}")
-                        with self.lock:
-                            self.state["monitor"]["next_check"] = now + 5
-                        return
-                else:
-                    cand = self._cand(active)
-                    if cand:
-                        self.add_log("warn", "winws2 не запущен — перезапускаю активную стратегию")
-                        ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand,
-                                                   overrides=self._active_overrides(cand) or None)
-                        if not ok:
-                            self.add_log("err", f"Перезапуск не удался: {err[:160]}")
-                            with self.lock:
-                                self.state["monitor"]["next_check"] = now + 5
-                            return
+                with self._engine_lock:
+                    with self.lock:
+                        active = self.state["status"]["active_id"]
+                        mode_now = self.state["settings"].get("engine_mode") or "winws2"
+                        skip_restart = bool(self.state["tuning"]["running"] or self.state["status"].get("engine_off"))
+                    # перепроверяем под блокировкой: пока ждали, apply_candidate/отмена подбора мог уже
+                    # запустить winws2 — второй параллельный запуск убил бы его (kill_winws)
+                    if not skip_restart and not self.winws.is_running():
+                        if active == "orchestra" or mode_now == "orchestrator":
+                            self.add_log("warn", "winws2 не запущен — перезапускаю официальный оркестратор Zapret")
+                            ok, err = self._apply_official_orchestra(reason="auto", baseline=self.state["monitor"].get("baseline"))
+                            if not ok:
+                                self.add_log("err", f"Перезапуск не удался: {str(err)[:160]}")
+                                with self.lock:
+                                    self.state["monitor"]["next_check"] = now + 5
+                                return
+                        else:
+                            cand = self._cand(active)
+                            if cand:
+                                self.add_log("warn", "winws2 не запущен — перезапускаю активную стратегию")
+                                ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand,
+                                                           overrides=self._active_overrides(cand) or None)
+                                if not ok:
+                                    self.add_log("err", f"Перезапуск не удался: {err[:160]}")
+                                    with self.lock:
+                                        self.state["monitor"]["next_check"] = now + 5
+                                    return
             if self.simulate:
                 cand = self._cand(active) or {"id": "orchestra" if active == "orchestra" else "x"}
                 # при симуляции немного «ломаем» одну из лучших стратегий через некоторое время

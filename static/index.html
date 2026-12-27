@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.4.11</div>
+      <div class="version" id="version-label">v1.4.12</div>
     </div>
   </aside>
 
@@ -295,6 +295,11 @@
         </div>
         <div class="mon-status"><div class="status-line" id="orch-status">—</div></div>
         <div class="orch-pool" id="orch-pool"></div>
+        <div class="mon-status" id="orch-ev-stats" hidden><div class="status-line" id="orch-ev-stats-line"></div></div>
+        <div class="mon-actions" id="orch-logs-actions" hidden>
+          <button class="btn small" id="btn-orch-open-logs">Открыть папку логов</button>
+          <span class="muted small" id="orch-logs-path"></span>
+        </div>
 
         <div class="orch-host-box" id="orch-host-box">
           <div class="card-head" style="margin-top:16px">
@@ -316,7 +321,7 @@
           </div>
         </div>
 
-        <div class="card-head" style="margin-top:14px"><div><h3>Журнал решений</h3><p class="card-sub">последние события оркестратора</p></div></div>
+        <div class="card-head" style="margin-top:14px"><div><h3 id="orch-journal-title">Журнал решений</h3><p class="card-sub" id="orch-journal-sub">последние события оркестратора</p></div></div>
         <div class="log" id="orch-journal"><div class="empty">Событий пока нет</div></div>
       </div>
 

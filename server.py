@@ -398,6 +398,16 @@ class Handler(BaseHTTPRequestHandler):
                 ok, err = eng.autostart.set_enabled(bool(body.get("enabled")))
                 self._json({"ok": ok, "error": err, "status": eng.autostart.status(force=True)})
                 return
+            if path == "/api/open_logs":
+                try:
+                    if os.name == "nt":
+                        os.startfile(str(DATA_DIR))
+                        self._json({"ok": True, "error": ""})
+                    else:
+                        self._json({"ok": False, "error": "только Windows"})
+                except Exception as e:  # noqa: BLE001
+                    self._json({"ok": False, "error": str(e)})
+                return
             if path == "/api/shutdown":
                 self._json({"ok": True})
                 threading.Thread(target=do_shutdown, daemon=True).start()

@@ -352,11 +352,12 @@
     const total = tun.total || results.length || (s.candidates || []).length;
     const done = results.filter((r) => r.status === "done").length;
     const running = !!tun.running;
+    const orchMode = (s.settings.engine_mode || "winws2") === "orchestrator";
 
     $("btn-tune-start").hidden = running;
     $("btn-tune-stop").hidden = !running;
-    $("btn-tune-start").disabled = !s.status.can_control || running || s.diagnostics.running;
-    $("btn-tune-start").title = s.status.can_control ? "" : "Нужны права администратора";
+    $("btn-tune-start").disabled = !s.status.can_control || running || s.diagnostics.running || orchMode;
+    $("btn-tune-start").title = orchMode ? "В режиме официального оркестратора Zapret общий подбор пресетов winws2 не используется" : (s.status.can_control ? "" : "Нужны права администратора");
 
     let stateLabel, current;
     const nowS = s.now || Date.now() / 1000;
@@ -372,6 +373,9 @@
       stateLabel = tun.cancelled ? "ОТМЕНЕНО" : "ЗАВЕРШЕНО";
       const best = tun.best_id ? results.find((r) => r.id === tun.best_id) : null;
       current = best ? `Лучшая стратегия: «${best.name}» · оценка ${best.score}` : "Ни одна стратегия не прошла проверку";
+    } else if (orchMode) {
+      stateLabel = "ОРКЕСТРАТОР ZAPRET";
+      current = "Официальный оркестратор Zapret сам подбирает стратегии для каждого соединения (как в официальном Zapret) — общий перебор пресетов winws2 в этом режиме не запускается. Он нужен только для классического движка winws2.";
     } else {
       stateLabel = "ГОТОВ К ЗАПУСКУ";
       current = "Кандидаты ещё не проверялись";
@@ -621,6 +625,39 @@
     }
   }
 
+  function orchTrafficText(e) {
+    const ev = e.ev || "";
+    const pool = String(e.pool || "").toUpperCase();
+    const host = e.host || e.sni || e.ip || "—";
+    const app = e.app ? ` · ${e.app}` : "";
+    const strat = e.strategy || "pass";
+    const kb = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " МБ" : b >= 1024 ? Math.round(b / 1024) + " КБ" : String(b || 0) + " Б";
+    if (ev === "choose" || ev === "try" || ev === "active") {
+      return { lvl: "", text: `${pool ? "[" + pool + "] " : ""}${ev === "choose" ? "выбрана" : ev === "try" ? "проба" : "активна"} стратегия «${strat}» для ${host}${e.n != null ? ` · проб: ${e.n}` : ""}${app}` };
+    }
+    if (ev === "success") {
+      const parts = [];
+      if (e.in != null) parts.push(kb(Number(e.in) || 0));
+      if (e.ttfb != null && Number(e.ttfb) >= 0) parts.push(`ответ ${e.ttfb} мс`);
+      if (e.dur != null) parts.push(`${e.dur} мс`);
+      if (e.why) parts.push(String(e.why));
+      return { lvl: "ok", text: `✓ ${pool ? "[" + pool + "] " : ""}${host} — «${strat}» работает${parts.length ? " · " + parts.join(" · ") : ""}${app}` };
+    }
+    if (ev === "fail") {
+      return { lvl: "bad", text: `✗ ${pool ? "[" + pool + "] " : ""}${host} — «${strat}» не сработала${e.why ? " · " + e.why : ""}${e.ip ? " · " + e.ip : ""}${app}` };
+    }
+    if (ev === "lock") {
+      return { lvl: "ok", text: `закреплено: ${pool ? "[" + pool + "] " : ""}${host} → «${strat}»${e.ok != null ? ` (успехов ${e.ok}, провалов ${e.fail || 0})` : ""}` };
+    }
+    if (ev === "unlock") return { lvl: "warn", text: `снято закрепление: ${pool ? "[" + pool + "] " : ""}${host} — «${strat}»` };
+    if (ev === "tunnel") return { lvl: "", text: `VPN-туннель не трогаем: ${e.name || ""}${e.driver ? " (" + e.driver + ")" : ""}` };
+    if (ev === "unjudged") return { lvl: "", text: `результат не засчитан: ${host} [${pool}] «${strat}»${e.why ? " · " + e.why : ""}${app}` };
+    if (ev === "addr_blocked") return { lvl: "warn", text: `адрес заблокирован: ${host}${e.ip ? " · " + e.ip : ""}${app}` };
+    if (ev === "resumed") return { lvl: "", text: `соединение продолжилось после ожидания: ${host} [${pool}] «${strat}»${app}` };
+    if (ev === "voice_ok" || ev === "voice_lost" || ev === "voice_cut") return { lvl: ev === "voice_ok" ? "ok" : "warn", text: `голос Discord (${ev}): ${host} [${pool}] «${strat}»${app}` };
+    return { lvl: "", text: `${ev || "событие"}${host !== "—" ? " · " + host : ""}${e.pool ? " [" + e.pool + "]" : ""}${e.strategy ? " · " + e.strategy : ""}${e.why ? " · " + e.why : ""}` };
+  }
+
   function renderOrch(s) {
     const o = s.orchestrator || {};
     const mode = s.settings.engine_mode || "winws2";
@@ -659,17 +696,53 @@
     }
     const hostBox = $("orch-host-box");
     if (hostBox) hostBox.hidden = on;
-    const journal = o.journal || [];
-    const jsig = journal.length ? `${journal.length}:${journal[journal.length - 1].t}:${s.status.active_id}:${mode}` : "0";
-    if (jsig !== ui.orchLogSig) {
-      ui.orchLogSig = jsig;
-      const shown = journal.slice(-20).reverse();
-      $("orch-journal").innerHTML = shown.length
-        ? shown.map((e) => {
-          const lvl = e.ev === "switch" ? "ok" : (e.ev === "suspect" || e.ev === "pool_exhausted") ? "warn" : e.ev === "active" ? "info" : "";
-          return `<div class="log-item ${lvl}"><span class="log-time">${fmtTime(e.t)}</span><span class="log-msg">${esc(orchEventText(e, s))}</span></div>`;
-        }).join("")
-        : `<div class="empty">Событий пока нет</div>`;
+    const ev = o.events || null;
+    const evStats = $("orch-ev-stats"), evLine = $("orch-ev-stats-line"), evActs = $("orch-logs-actions");
+    if (evStats) evStats.hidden = !on;
+    if (evActs) evActs.hidden = !on;
+    if (on) {
+      if (evLine) {
+        if (ev && ev.total) {
+          evLine.className = "status-line ok";
+          evLine.textContent = `Журнал оркестратора: событий ${ev.total} · успехов ${ev.success} · провалов ${ev.fail} · закреплено ${ev.lock} · сайтов ${ev.hosts} · программ ${ev.apps} · стратегий ${ev.strategies}` + (ev.updated ? ` · обновлён ${fmtTime(ev.updated)}` : "");
+        } else {
+          evLine.className = "status-line";
+          evLine.textContent = "Оркестратор ещё не записал событий — журнал появится после первых соединений (data\\orchestra\\events.jsonl).";
+        }
+      }
+      const ep = $("orch-logs-path");
+      if (ep) ep.textContent = `data\\orchestra\\events.jsonl · data\\orchestra\\orchestra.sqlite · data\\winws2.log`;
+    }
+    const jt = $("orch-journal-title"), js = $("orch-journal-sub");
+    if (jt) jt.textContent = on ? "Журнал работы оркестратора — все соединения" : "Журнал решений";
+    if (js) js.textContent = on ? "choose — какая стратегия выбрана для сайта, success/fail — результат, lock — стратегия закреплена; пишет сам winws2 в data\\orchestra\\events.jsonl" : "последние события оркестратора";
+    if (on) {
+      const events = (ev && ev.events) || [];
+      const last = events.length ? events[events.length - 1] : null;
+      const esig = last ? `ev:${events.length}:${last.t}:${last.ev}:${last.host || ""}:${ev.total}:${ev.success}:${ev.fail}` : `ev0:${mode}`;
+      if (esig !== ui.orchLogSig) {
+        ui.orchLogSig = esig;
+        const shown = events.slice().reverse();
+        $("orch-journal").innerHTML = shown.length
+          ? shown.map((e) => {
+            const t = orchTrafficText(e);
+            return `<div class="log-item ${t.lvl}"><span class="log-time">${fmtTime(e.t)}</span><span class="log-msg">${esc(t.text)}</span></div>`;
+          }).join("")
+          : `<div class="empty">Событий пока нет — оркестратор записывает их при первом же соединении любого приложения</div>`;
+      }
+    } else {
+      const journal = o.journal || [];
+      const jsig = journal.length ? `own:${journal.length}:${journal[journal.length - 1].t}:${s.status.active_id}:${mode}` : "own0";
+      if (jsig !== ui.orchLogSig) {
+        ui.orchLogSig = jsig;
+        const shown = journal.slice(-20).reverse();
+        $("orch-journal").innerHTML = shown.length
+          ? shown.map((e) => {
+            const lvl = e.ev === "switch" ? "ok" : (e.ev === "suspect" || e.ev === "pool_exhausted") ? "warn" : e.ev === "active" ? "info" : "";
+            return `<div class="log-item ${lvl}"><span class="log-time">${fmtTime(e.t)}</span><span class="log-msg">${esc(orchEventText(e, s))}</span></div>`;
+          }).join("")
+          : `<div class="empty">Событий пока нет</div>`;
+      }
     }
     renderOrchHosts(s, o);
   }
@@ -1349,6 +1422,11 @@
     $("btn-diag-main").addEventListener("click", runDiag);
     $("btn-diag-run").addEventListener("click", runDiag);
     $("btn-diag-mon").addEventListener("click", runDiag);
+    const openLogsBtn = $("btn-orch-open-logs");
+    if (openLogsBtn) openLogsBtn.addEventListener("click", async () => {
+      const j = await api("/api/open_logs");
+      if (!j.ok) toast(j.error || "Не удалось открыть папку логов", "err");
+    });
 
     $("btn-sim-degrade").addEventListener("click", async () => {
       const j = await api("/api/sim/degrade");
