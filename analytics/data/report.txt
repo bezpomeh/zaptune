@@ -1,10 +1,10 @@
-ZapTune anonymous analytics — 2026-12-28 06:12 UTC
-window: 14 days | installs total: 1 | active: 1 | events: 66
+ZapTune anonymous analytics — 2026-12-28 08:33 UTC
+window: 14 days | installs total: 2 | active: 2 | events: 68
 
-Versions: 1.5.3 (1)
-OS: Windows 10 (1)
+Versions: 1.5.3 (2)
+OS: Windows 10 (2)
 Engines: winws2 (11)
-Events (window): monitor_degraded=50, strategy_applied=8, update_started=3, app_start=3, tuning_finished=2
+Events (window): monitor_degraded=52, strategy_applied=8, update_started=3, app_start=3, tuning_finished=2
 
 Top applied strategies:
        3  by_tryapochka_v3_optimized
@@ -13,14 +13,22 @@ Top applied strategies:
 Apply reasons: startup=3, cancel=2, manual=2, live=1
 
 Failed probes (top):
-      50  yt_video
-       6  youtube
-       5  discord
-       5  discord_api
-       5  discord_ws
-       1  ytimg
+      52  yt_video
+       8  youtube
+       7  discord
+       7  discord_api
+       7  discord_ws
+       3  ytimg
+       2  googlevideo
+       2  rbx_h3
+       1  roblox
+       1  roblox_assets
+       1  rbx_cf
+       1  rbx_akamai
+       1  yandex
+       1  ozon_h3
 
 Auto-tuning: runs=2 completed=0 cancelled=2 burst_requeues=10
   best: 
   applied after tuning: by_tryapochka_v3_optimized (2)
-Monitor degradations: 50 | DNS: {} | updates: {'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1}
+Monitor degradations: 52 | DNS: {} | updates: {'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1}

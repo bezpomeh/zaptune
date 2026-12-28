@@ -1,23 +1,23 @@
 {
- "generated_at": 1798438379.842263,
+ "generated_at": 1798446808.021111,
  "window_days": 14,
- "installs_total": 1,
- "installs_active": 1,
- "events_total": 66,
+ "installs_total": 2,
+ "installs_active": 2,
+ "events_total": 68,
  "versions": [
   {
    "version": "1.5.3",
-   "installs": 1
+   "installs": 2
   }
  ],
  "os": [
   {
    "os": "Windows 10",
-   "installs": 1
+   "installs": 2
   }
  ],
  "event_counts": {
-  "monitor_degraded": 50,
+  "monitor_degraded": 52,
   "strategy_applied": 8,
   "update_started": 3,
   "app_start": 3,
@@ -52,26 +52,58 @@
  "failed_probes": [
   {
    "key": "yt_video",
-   "count": 50
+   "count": 52
   },
   {
    "key": "youtube",
-   "count": 6
+   "count": 8
   },
   {
    "key": "discord",
-   "count": 5
+   "count": 7
   },
   {
    "key": "discord_api",
-   "count": 5
+   "count": 7
   },
   {
    "key": "discord_ws",
-   "count": 5
+   "count": 7
   },
   {
    "key": "ytimg",
+   "count": 3
+  },
+  {
+   "key": "googlevideo",
+   "count": 2
+  },
+  {
+   "key": "rbx_h3",
+   "count": 2
+  },
+  {
+   "key": "roblox",
+   "count": 1
+  },
+  {
+   "key": "roblox_assets",
+   "count": 1
+  },
+  {
+   "key": "rbx_cf",
+   "count": 1
+  },
+  {
+   "key": "rbx_akamai",
+   "count": 1
+  },
+  {
+   "key": "yandex",
+   "count": 1
+  },
+  {
+   "key": "ozon_h3",
    "count": 1
   }
  ],
@@ -88,7 +120,7 @@
    }
   ]
  },
- "monitor_degradations": 50,
+ "monitor_degradations": 52,
  "dns": {},
  "update_targets": {
   "v1.5.1": 1,
