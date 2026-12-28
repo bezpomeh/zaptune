@@ -1,12 +1,12 @@
 {
- "generated_at": 1798436374.8587737,
+ "generated_at": 1798438379.842263,
  "window_days": 14,
  "installs_total": 1,
  "installs_active": 1,
- "events_total": 57,
+ "events_total": 66,
  "versions": [
   {
-   "version": "1.5.1",
+   "version": "1.5.3",
    "installs": 1
   }
  ],
@@ -18,21 +18,25 @@
  ],
  "event_counts": {
   "monitor_degraded": 50,
-  "strategy_applied": 4,
-  "tuning_finished": 1,
-  "update_started": 1,
-  "app_start": 1
+  "strategy_applied": 8,
+  "update_started": 3,
+  "app_start": 3,
+  "tuning_finished": 2
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 5
+   "count": 11
   }
  ],
  "applied_strategies": [
   {
    "key": "by_tryapochka_v3_optimized",
-   "count": 2
+   "count": 3
+  },
+  {
+   "key": "by_tryapochka_v3",
+   "count": 3
   },
   {
    "key": "v3_hybrid",
@@ -40,9 +44,9 @@
   }
  ],
  "apply_reasons": {
-  "cancel": 1,
-  "manual": 1,
-  "startup": 1,
+  "startup": 3,
+  "cancel": 2,
+  "manual": 2,
   "live": 1
  },
  "failed_probes": [
@@ -72,21 +76,23 @@
   }
  ],
  "tuning": {
-  "runs": 1,
+  "runs": 2,
   "completed": 0,
-  "cancelled": 1,
-  "burst_requeues": 4,
+  "cancelled": 2,
+  "burst_requeues": 10,
   "best": [],
   "applied": [
    {
     "key": "by_tryapochka_v3_optimized",
-    "count": 1
+    "count": 2
    }
   ]
  },
  "monitor_degradations": 50,
  "dns": {},
  "update_targets": {
-  "v1.5.1": 1
+  "v1.5.1": 1,
+  "v1.5.2": 1,
+  "v1.5.3": 1
  }
 }
