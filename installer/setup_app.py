@@ -143,6 +143,28 @@ def _kill_old(target: Path, log):
     ps = ("$t='%s'; Get-Process -Name ZapTune -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.ToLower().StartsWith($t) } | "
           "ForEach-Object { try { $_.Kill() } catch {} }" % tgt)
     _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps], timeout=20)
+    # драйвер Monkey (Monkey64.sys) и сервисы/процессы из целевой папки держат файлы runtime\zapret\exe
+    # (Monkey64.sys, WinDivert.dll, winws2.exe) — без их остановки копирование падает с «Отказано в доступе»,
+    # установщик завершается с ошибкой и не запускает ZapTune
+    ps_svc = ("$t='%s'; "
+              "Get-CimInstance Win32_SystemDriver -ErrorAction SilentlyContinue | Where-Object { $_.PathName -and $_.PathName.ToLower().Contains($t) } | ForEach-Object { try { Stop-Service -Name $_.Name -Force -ErrorAction SilentlyContinue } catch {}; try { & sc.exe stop $_.Name | Out-Null } catch {} }; "
+              "Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-Object { $_.PathName -and $_.PathName.ToLower().Contains($t) } | ForEach-Object { try { Stop-Service -Name $_.Name -Force -ErrorAction SilentlyContinue } catch {}; try { & sc.exe stop $_.Name | Out-Null } catch {} }; "
+              "Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.ToLower().StartsWith($t) } | ForEach-Object { try { $_.Kill() } catch {} }"
+              % tgt)
+    _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps_svc], timeout=30)
+    # ждём, пока отпустят ключевые файлы (драйвер Monkey, WinDivert.dll, winws2.exe, сам exe)
+    for rel_fn in ("runtime\\zapret\\exe\\Monkey64.sys", "runtime\\zapret\\exe\\WinDivert.dll",
+                   "runtime\\zapret\\exe\\winws2.exe", "ZapTune.exe"):
+        fp = target / rel_fn
+        if not fp.is_file():
+            continue
+        for _ in range(40):
+            try:
+                with open(fp, "r+b"):
+                    pass
+                break
+            except Exception:
+                time.sleep(0.25)
     # ждём, пока старый экземпляр реально отпустит порт (иначе новый решит, что ZapTune уже запущен)
     if port:
         import socket as _sock
@@ -255,7 +277,17 @@ def do_install(target: Path, opts: dict, log) -> tuple:
             for fn in files:
                 src = Path(root) / fn
                 dst = dst_dir / fn
-                shutil.copy2(src, dst)
+                last_e = None
+                for _attempt in range(5):
+                    try:
+                        shutil.copy2(src, dst)
+                        last_e = None
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        last_e = e
+                        time.sleep(0.4)
+                if last_e is not None:
+                    return False, f"Ошибка копирования файлов: {rel / fn}: {last_e}"
                 copied += 1
                 total_bytes += dst.stat().st_size
     except Exception as e:  # noqa: BLE001
@@ -451,7 +483,7 @@ def main() -> int:
         def log(msg):
             lines.append(str(msg))
         ok, msg = do_install(Path(opts["target"]), opts, log)
-        log("RESULT: " + ("OK" if ok else "FAIL"))
+        log("RESULT: " + ("OK" if ok else "FAIL: " + str(msg)[:400]))
         write_log()
         return 0 if ok else 1
 

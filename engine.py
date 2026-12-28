@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.5.2"
+APP_VERSION = "1.5.3"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -3323,17 +3323,25 @@ $ErrorActionPreference = 'SilentlyContinue'
 function Say([string]$m) { try { Add-Content -Path $Log -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] watchdog: " + $m) -Encoding UTF8 } catch {} }
 try { $p = Get-Process -Id $InstallerPid; if ($p) { [void]$p.WaitForExit(300000) } } catch {}
 Say "installer exited (pid=$InstallerPid)"
-Start-Sleep -Seconds 2
 function Get-ZT { Get-Process -Name ZapTune -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.ToLower().StartsWith($Target.ToLower()) } }
+function Ping-ZT { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8787/api/ping' -TimeoutSec 2; if ($r.Content -match 'ZapTune') { return $true } } catch {}; return $false }
 $exe = Join-Path $Target 'ZapTune.exe'
-# установщик сам пытается запустить ZapTune — ждём появления процесса до 12 с, чтобы не запустить второй
-for ($i = 0; $i -lt 24; $i++) {
-  if (Get-ZT) { Say "ZapTune is already starting (installer launch)"; exit 0 }
-  Start-Sleep -Milliseconds 500
+$deadline = (Get-Date).AddMinutes(10)
+$nextLaunch = (Get-Date).AddSeconds(6)
+$launches = 0
+while ((Get-Date) -lt $deadline) {
+  if (Ping-ZT) { Say "ZapTune is up (ping ok)"; exit 0 }
+  if (Get-ZT) { Start-Sleep -Seconds 3; continue }
+  if (((Get-Date) -ge $nextLaunch) -and ($launches -lt 6)) {
+    $launches += 1
+    if (Test-Path $exe) {
+      try { Start-Process -FilePath $exe -WorkingDirectory $Target | Out-Null; Say ("launch attempt " + $launches) } catch { Say ("start failed: " + $_.Exception.Message) }
+    }
+    $nextLaunch = (Get-Date).AddSeconds(45)
+  }
+  Start-Sleep -Seconds 3
 }
-if (Test-Path $exe) {
-  try { Start-Process -FilePath $exe -WorkingDirectory $Target | Out-Null; Say "ZapTune restarted by watchdog" } catch { Say ("start failed: " + $_.Exception.Message) }
-}
+Say "watchdog timeout: ZapTune did not respond to ping"
 """
         ps.write_text(script, encoding="utf-8")
         subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
