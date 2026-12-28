@@ -179,7 +179,7 @@
     if (s.tuning.running) {
       const total = s.tuning.total || 1;
       badge.hidden = false;
-      badge.textContent = `${Math.min(total, s.tuning.current_index + 1)}/${total}`;
+      badge.textContent = `${Math.min(total, s.tuning.done_count || 0)}/${total}`;
     } else {
       badge.hidden = true;
     }
@@ -219,7 +219,8 @@
     $("ov-strategy").textContent = st.active_id ? candName(s, st.active_id) : "Стратегия не выбрана";
     let desc;
     if (tun.running) {
-      desc = `Идёт подбор: проверяется «${tun.current_name || "…"}» (${tun.current_index + 1} из ${tun.total || "?"}). Рабочая стратегия применится автоматически.`;
+      const dn = (tun.results || []).filter((r) => r.status === "done").length;
+      desc = `Идёт подбор стратегий: готово ${dn} из ${tun.total || "?"}. Рабочая стратегия продолжает работать — проверки идут в отдельных тестовых процессах, лучшая стратегия применится в конце.`;
     } else if (st.active_id === "orchestra" && s.settings.engine_mode === "orchestrator") {
       desc = s.settings.monitor_enabled
         ? `Оркестратор подбирает стратегию под каждое соединение. Фоновая проверка — каждые ${s.settings.monitor_interval} с; при подтверждённом сбое движок перезапускается.`
@@ -362,13 +363,19 @@
     let stateLabel, current;
     const nowS = s.now || Date.now() / 1000;
     const pauseLeft = tun.pause_until ? Math.max(0, tun.pause_until - nowS) : 0;
+    const activeNames = (tun.active_names && tun.active_names.length)
+      ? tun.active_names : (tun.current_name ? [tun.current_name] : []);
     if (running && pauseLeft > 0) {
       stateLabel = "ИДЁТ ПОДБОР · ПАУЗА";
-      current = `Сейчас работает «${candName(s, s.status.active_id)}» · следующая проверка (${Math.min(tun.current_index + 2, total)} из ${total}) через ${Math.ceil(pauseLeft)} с`;
+      current = `Пауза ${Math.ceil(pauseLeft)} с · ${tun.current_name || "проверки приостановлены"}`;
+    } else if (running && tun.current_name && tun.current_name.startsWith("пауза")) {
+      stateLabel = "ИДЁТ ПОДБОР · ПАУЗА";
+      current = tun.current_name;
     } else if (running) {
       stateLabel = "ИДЁТ ПОДБОР";
-      current = `Проверяется: «${tun.current_name || "…"}» (${tun.current_index + 1} из ${total})` +
-        (s.status.active_id ? ` · сейчас применена: «${candName(s, s.status.active_id)}»` : "");
+      current = (activeNames.length ? `Проверяются: ${activeNames.map((n) => `«${n}»`).join(", ")} · ` : "") +
+        `готово ${done} из ${total}` +
+        (s.status.active_id ? ` · работает: «${candName(s, s.status.active_id)}»` : "");
     } else if (tun.finished_at) {
       stateLabel = tun.cancelled ? "ОТМЕНЕНО" : "ЗАВЕРШЕНО";
       const best = tun.best_id ? results.find((r) => r.id === tun.best_id) : null;
@@ -382,9 +389,10 @@
     }
     $("tune-state-label").textContent = stateLabel;
     $("tune-current").textContent = current;
-    const shownIdx = running ? tun.current_index + 1 : done;
+    const shownIdx = done;
     $("tune-counter").textContent = `${shownIdx} / ${total}`;
-    const pct = total ? clamp(((running ? tun.current_index + 0.5 : done) / total) * 100, 0, 100) : 0;
+    const inflightN = running ? clamp(activeNames.length, 0, Math.max(0, total - done)) : 0;
+    const pct = total ? clamp(((done + inflightN * 0.35) / total) * 100, 0, 100) : 0;
     $("tune-progress-bar").style.width = pct.toFixed(0) + "%";
 
     if (tun.best_id) {
@@ -407,7 +415,8 @@
     const rest = withIdx.filter((r) => r.status !== "done").sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a._i - b._i);
     const rows = [...finished, ...rest];
 
-    const sig = JSON.stringify([running, tun.active, s.status.active_id, s.status.can_control, rows.map((r) => [r.id, r.status, r.score, r.rank])]);
+    const sig = JSON.stringify([running, tun.active, s.status.active_id, s.status.can_control, rows.map((r) => [r.id, r.status, r.score, r.rank,
+      r.metrics && [r.metrics.health, r.metrics.avg_ttfb, r.metrics.voice_rtt, r.metrics.voice_loss, r.metrics.crit_fail]])]);
     if (sig === ui.tuneSig) return;
     ui.tuneSig = sig;
 
@@ -1355,10 +1364,13 @@
 
     // уведомление о завершении подбора
     if (ui.prev.tuning && !s.tuning.running) {
-      if (s.tuning.cancelled) toast("Подбор отменён — возвращена прежняя стратегия");
+      if (s.tuning.cancelled) toast("Подбор отменён — рабочая стратегия не менялась");
       else if (s.tuning.best_id) {
         const best = (s.tuning.results || []).find((r) => r.id === s.tuning.best_id);
-        toast(`Подбор завершён. Лучшая стратегия: «${best ? best.name : candName(s, s.tuning.best_id)}» (оценка ${best ? best.score : "—"}). Применена и поставлена на контроль.`, "ok");
+        const bname = best ? best.name : candName(s, s.tuning.best_id);
+        const bscore = best ? best.score : "—";
+        const applied = s.status.active_id === s.tuning.best_id;
+        toast(`Подбор завершён. Лучшая стратегия: «${bname}» (оценка ${bscore}). ${applied ? "Она уже работает." : "Не лучше текущей — рабочая стратегия оставлена без изменений."}`, "ok");
       } else toast("Ни одна стратегия не прошла проверку", "err");
     }
     ui.prev.tuning = !!s.tuning.running;
@@ -1412,7 +1424,7 @@
         if ((await api("/api/tune/stop")).ok) toast("Останавливаю подбор…");
       } else {
         if (!voiceConfirm()) return;
-        if ((await api("/api/tune/start")).ok) { toast("Автоподбор запущен: проверка займёт несколько минут"); setPage("tune"); }
+        if ((await api("/api/tune/start")).ok) { toast("Автоподбор запущен: кандидаты проверяются в отдельных процессах, обход блокировок не прерывается", "ok"); setPage("tune"); }
       }
       refresh(true);
     };
