@@ -44,7 +44,7 @@ class TrayManager:
             if active:
                 cand = eng._cand(active)
                 if active == "orchestra":
-                    name = "Оркестратор Zapret (официальный)"
+                    name = "Оркестратор"
                 else:
                     name = cand["name"] if cand else active
                 if len(name) > 34:

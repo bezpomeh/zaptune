@@ -551,7 +551,7 @@ class WarpManager:
         cli = find_warp_cli()
         if cli is None:
             return False, "Cloudflare WARP не установлен (не найден warp-cli.exe)"
-        self.log_cb("info", "WARP: подключаю официальный клиент…")
+        self.log_cb("info", "WARP: подключаю Cloudflare WARP…")
         rc, out = _run([str(cli), "mode", "warp"], timeout=12)
         # ошибка mode не критична, если режим уже установлен
         rc2, out2 = _run([str(cli), "connect"], timeout=15)
@@ -911,7 +911,7 @@ class WarpManager:
                     st = self.official_status()
                     if str(st.get("status", "")).lower() in ("connected", "connecting"):
                         _run([str(cli), "disconnect"], timeout=10)
-                        self.log_cb("info", "WARP: официальный клиент отключён перед запуском split tunneling")
+                        self.log_cb("info", "WARP: клиент Cloudflare WARP отключён перед запуском раздельного туннеля")
                 except Exception:
                     pass
             provider = self.cfg.get("provider") or "warp"

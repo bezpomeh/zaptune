@@ -574,6 +574,44 @@ svg { display: block; }
   .form-grid, .mon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* ============================== GROUPS / FOLDS ============================== */
+.nav-group {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase;
+  color: var(--dim); padding: 10px 12px 3px;
+}
+.nav-group:first-child { padding-top: 0; }
+
+details.fold > summary {
+  display: flex; align-items: center; gap: 8px;
+  cursor: pointer; list-style: none; user-select: none;
+  font-size: 14px; font-weight: 650;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before {
+  content: ""; width: 7px; height: 7px; flex: 0 0 auto; margin-right: 2px;
+  border-right: 1.8px solid var(--muted); border-bottom: 1.8px solid var(--muted);
+  transform: rotate(-45deg); transition: transform 0.15s;
+}
+details.fold[open] > summary::before { transform: rotate(45deg); }
+details.fold[open] > summary { margin-bottom: 8px; }
+details.fold > summary .tag { margin-left: auto; }
+details.fold > summary:hover { color: #fff; }
+details.fold.inner { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+details.fold.inner > summary { font-size: 13px; color: var(--muted); }
+details.fold.inner > summary:hover { color: var(--text); }
+.orch-body { display: flex; flex-direction: column; }
+.settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--border); font-size: 13px;
+}
+.settings-row > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.probe-host {
+  font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 1px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.update-progress-wrap { display: flex; align-items: center; gap: 10px; }
+.update-progress-wrap .update-progress-bar { flex: 1 1 auto; min-width: 140px; }
+
 /* ============================== RESPONSIVE ============================== */
 @media (max-width: 1180px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -584,7 +622,7 @@ svg { display: block; }
 @media (max-width: 860px) {
   .sidebar { width: 68px; flex-basis: 68px; padding: 18px 8px; }
   .brand { padding: 0 2px 18px; justify-content: center; }
-  .brand-text, .nav-item span, .nav-badge, .nav-dot, .sidebar-foot { display: none; }
+  .brand-text, .nav-group, .nav-item span, .nav-badge, .nav-dot, .sidebar-foot { display: none; }
   .nav-item { justify-content: center; padding: 11px 0; }
   .topbar { padding: 16px 18px 10px; }
   .page { padding: 4px 18px 24px; }

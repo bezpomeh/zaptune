@@ -320,8 +320,8 @@ class TgProxyManager:
             host = str(self.cfg["host"])
             port = int(self.cfg["port"])
             if _port_in_use(host, port):
-                self.error = (f"Порт {port} уже занят — вероятно, работает официальный Zapret GUI "
-                              f"или другой прокси. Закройте его или смените порт.")
+                self.error = (f"Порт {port} уже занят — возможно, его использует другая программа "
+                              f"или другой прокси. Закройте её или выберите другой порт.")
                 self.log_cb("warn", "Telegram-прокси не запущен: " + self.error)
                 return False, self.error
             self._attach_logging()

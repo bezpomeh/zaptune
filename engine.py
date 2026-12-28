@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.5.3"
+APP_VERSION = "1.6.0"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -2302,7 +2302,7 @@ class Engine:
                 if target:
                     if (not self.simulate and target != "orchestra" and self.winws.is_running()
                             and active == target):
-                        self.add_log("info", "Автозапуск запрета: winws2 уже активен с этой стратегией")
+                        self.add_log("info", "Автозапуск движка: winws2 уже активен с этой стратегией")
                     else:
                         threading.Thread(target=self._startup_apply, args=(target,), daemon=True).start()
         self._monitor_thread = threading.Thread(target=self._monitor_loop, daemon=True)
@@ -2384,8 +2384,8 @@ class Engine:
 
     def _startup_apply(self, cid):
         cand = self._cand(cid) if cid != "orchestra" else None
-        name = "Оркестратор Zapret (официальный)" if cid == "orchestra" else (cand["name"] if cand else cid)
-        self.add_log("info", f"Автозапуск запрета: применяю «{name}»…")
+        name = "Оркестратор" if cid == "orchestra" else (cand["name"] if cand else cid)
+        self.add_log("info", f"Автозапуск движка: применяю «{name}»…")
         ok, err = self.apply_candidate(cid, reason="startup")
         if not ok:
             self.add_log("err", f"Не удалось применить стратегию при запуске: {err}")
@@ -2456,8 +2456,8 @@ class Engine:
             if not self.allow_control:
                 return False, "Нужны права администратора"
             if (self.state["settings"].get("engine_mode") or "winws2") == "orchestrator":
-                return False, ("Официальный оркестратор Zapret сам подбирает стратегии для каждого соединения — "
-                               "общий перебор пресетов winws2 в этом режиме не используется "
+                return False, ("Оркестратор сам подбирает стратегию под каждое соединение — "
+                               "общий перебор стратегий winws2 в этом режиме не используется "
                                "(он нужен только для классического движка winws2)")
             if self.state["tuning"]["running"]:
                 return False, "Подбор уже идёт"
@@ -2493,7 +2493,7 @@ class Engine:
             with self._engine_lock:
                 if self.winws.official_gui_running():
                     self.winws.kill_official()
-                    self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                    self.add_log("warn", "Zapret GUI закрыт, чтобы не конфликтовать за winws2")
                     threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
                 self.winws.kill_winws()
         self._tuning_thread = threading.Thread(target=self._tuning_worker, args=(reason,), daemon=True)
@@ -2699,7 +2699,7 @@ class Engine:
                 if (self.state["settings"].get("engine_mode") or "winws2") == "orchestrator":
                     # движок переключили на официальный оркестратор Zapret — перебор пресетов winws2
                     # больше не нужен и только мешал бы оркестратору перезапусками winws2
-                    self.add_log("info", "Подбор пресетов winws2 остановлен: движок переключён на официальный оркестратор Zapret")
+                    self.add_log("info", "Подбор стратегий остановлен: движок переключён на оркестратор")
                     break
                 # --- пауза, если запущена игра (Roblox) или идёт голосовой звонок Discord ---
                 guard_reason = ""
@@ -2910,7 +2910,7 @@ class Engine:
             else:
                 mode_after = self.state["settings"].get("engine_mode") or "winws2"
                 if mode_after == "orchestrator":
-                    self.add_log("info", "Подбор прерван переключением движка — запускаю официальный оркестратор Zapret")
+                    self.add_log("info", "Подбор прерван переключением движка — запускаю оркестратор")
                     self._apply_official_orchestra(reason="tune")
                 else:
                     self.add_log("err", "Ни одна стратегия не прошла тестирование")
@@ -3065,7 +3065,7 @@ class Engine:
                 orch["active"] = True
                 orch["locked"] = False
                 self._orch_journal("enable", official=True)
-                self.add_log("ok", "Движок: выбран официальный Оркестратор Zapret (orchestra runtime с исправлениями)")
+                self.add_log("ok", "Движок: выбран оркестратор")
                 self.state["status"]["active_id"] = "orchestra"
                 if old != "orchestrator" and self.allow_control and (
                         self.state["settings"].get("auto_apply_on_start", True) or active):
@@ -3202,7 +3202,7 @@ class Engine:
         """Запустить официальный оркестратор Zapret (winws2 @data/orchestra/orchestra.runtime.txt)."""
         tdir = self._orchestra_template_dir()
         if tdir is None:
-            return False, "не найден шаблон официального оркестратора (runtime/orchestra)"
+            return False, "не найден шаблон оркестратора (runtime/orchestra)"
         work = DATA_DIR / "orchestra"
         try:
             ports = self._active_vpn_udp_ports()
@@ -3215,10 +3215,10 @@ class Engine:
             with self._engine_lock:
                 if self.winws.official_gui_running():
                     self.winws.kill_official()
-                    self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                    self.add_log("warn", "Zapret GUI закрыт, чтобы не конфликтовать за winws2")
                 ok, err = self.winws.start_orchestra(cfg)
             if not ok:
-                self.add_log("err", f"Не удалось запустить оркестратор Zapret: {err[:200]}")
+                self.add_log("err", f"Не удалось запустить оркестратор: {err[:200]}")
                 return False, err
             threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
         else:
@@ -3266,7 +3266,7 @@ class Engine:
         suffix = {"manual": " (вручную)", "tune": " (автоподбор)", "auto": " (авто)",
                   "startup": " (при запуске)", "mode": " (смена движка)",
                   "vpn": " (обновление фильтров VPN)"}.get(reason, "")
-        self.add_log("ok", f"Активная стратегия: «Оркестратор Zapret (официальный)»{suffix}")
+        self.add_log("ok", f"Активная стратегия: «Оркестратор»{suffix}")
         if ports:
             self.add_log("info", f"Оркестратор: UDP-порт(ы) VPN {', '.join(str(p) for p in ports)} исключены из перехвата winws2")
         try:
@@ -3514,7 +3514,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
             return False, "Нет доступной стратегии для запуска"
         ok, err = self.apply_candidate(cid, reason="manual")
         if ok:
-            self.add_log("ok", f"Движок запущен: «{'Оркестратор Zapret (официальный)' if cid == 'orchestra' else cand['name']}»")
+            self.add_log("ok", f"Движок запущен: «{'Оркестратор' if cid == 'orchestra' else cand['name']}»")
         return ok, err
 
     def stop_engine(self):
@@ -3812,7 +3812,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
         if not self.allow_control:
             return False, "Нужны права администратора"
         if self.state["settings"].get("engine_mode") == "orchestrator":
-            return False, ("Per-host подбор доступен в режиме движка winws2: официальный оркестратор Zapret "
+            return False, ("Правила для сайтов доступны в режиме движка winws2: оркестратор "
                            "сам выбирает стратегии по хостам")
         with self.lock:
             if self.state["tuning"]["running"]:
@@ -4008,7 +4008,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
             if not self.simulate:
                 if self.winws.official_gui_running():
                     self.winws.kill_official()
-                    self.add_log("warn", "Официальный Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                    self.add_log("warn", "Zapret GUI закрыт, чтобы не конфликтовать за winws2")
                 self.winws.kill_winws()
                 ok, err = self.winws.start(Path(cand["preset"]), cand["id"], cand, overrides=overrides or None)
                 if not ok:
@@ -4067,7 +4067,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
         with self._engine_lock:
             if self.winws.official_gui_running():
                 self.winws.kill_official()
-                self.add_log("warn", "Официальный Zapret GUI и его winws2 закрыты")
+                self.add_log("warn", "Zapret GUI и его winws2 закрыты")
                 threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
                 return True, ""
             self.winws.kill_winws()
@@ -4179,7 +4179,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                     # запустить winws2 — второй параллельный запуск убил бы его (kill_winws)
                     if not skip_restart and not self.winws.is_running():
                         if active == "orchestra" or mode_now == "orchestrator":
-                            self.add_log("warn", "winws2 не запущен — перезапускаю официальный оркестратор Zapret")
+                            self.add_log("warn", "winws2 не запущен — перезапускаю оркестратор")
                             ok, err = self._apply_official_orchestra(reason="auto", baseline=self.state["monitor"].get("baseline"))
                             if not ok:
                                 self.add_log("err", f"Перезапуск не удался: {str(err)[:160]}")
@@ -4276,7 +4276,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                         and not self.state["orchestrator"].get("locked")):
                     self.state["orchestrator"]["locked"] = True
                     self._orch_journal("locked", id=active, score=sc["score"])
-                    self.add_log("ok", f"Оркестратор Zapret: канал в норме (оценка {sc['score']})")
+                    self.add_log("ok", f"Оркестратор: канал в норме (оценка {sc['score']})")
             if bad:
                 try:
                     if self.analytics is not None:
@@ -4300,7 +4300,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                             self.state["orchestrator"]["locked"] = False
                             self._orch_journal("suspect", id=active, reason="; ".join(bad_reasons)[:160],
                                                retry_in=retry_s)
-                        self.add_log("warn", "Оркестратор Zapret: похоже на сбой — перепроверю почти сразу "
+                        self.add_log("warn", "Оркестратор: похоже на сбой — перепроверю почти сразу "
                                              f"(через {retry_s:g} с); если сбой подтвердится, перезапущу оркестратор")
                         self._persist()
                         return
@@ -4338,8 +4338,8 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                         with self.lock:
                             self.state["monitor"]["cooldown_until"] = time.time() + 300
                             self._orch_journal("orch_restart", reason="; ".join(bad_reasons)[:160])
-                        self.add_log("warn", "Оркестратор Zapret: деградация подтверждена (после быстрой перепроверки) — "
-                                             "перезапускаю официальный оркестратор")
+                        self.add_log("warn", "Оркестратор: сбой подтверждён (после быстрой перепроверки) — "
+                                             "перезапускаю оркестратор")
                         self._apply_official_orchestra(reason="auto", baseline=self.state["monitor"].get("baseline"))
                         self._persist()
                         return

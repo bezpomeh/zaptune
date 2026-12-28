@@ -17,14 +17,13 @@
     v == null || Number.isNaN(Number(v)) ? "—" : `${digits ? Number(v).toFixed(digits) : Math.round(Number(v))}${suffix}`;
 
   const PAGES = {
-    overview: { title: "Обзор", sub: "состояние стратегии и сети" },
-    tune: { title: "Автоподбор", sub: "все стратегии — один набор проверок для всего трафика" },
-    monitor: { title: "Мониторинг", sub: "фоновый контроль и автопереподбор при деградации" },
-    diag: { title: "Диагностика", sub: "полная проверка текущей сети" },
-    dns: { title: "DNS", sub: "провайдер, свои серверы и шифрованный DoH" },
-    tg: { title: "Telegram", sub: "встроенный MTProto-прокси (Flowseal tg-ws-proxy)" },
-    warp: { title: "WARP", sub: "Cloudflare WARP и раздельное туннелирование по приложениям" },
-    settings: { title: "Настройки", sub: "движок, автозагрузка, обновления, кандидаты и служебные действия" },
+    overview: { title: "Главная", sub: "состояние движка и сети" },
+    tune: { title: "Стратегии", sub: "автоподбор и ручной выбор стратегии" },
+    check: { title: "Проверки", sub: "проверка сети сейчас и фоновый контроль" },
+    dns: { title: "DNS", sub: "провайдер, свои серверы и шифрование" },
+    tg: { title: "Telegram", sub: "встроенный прокси" },
+    warp: { title: "WARP", sub: "Cloudflare WARP и VPN для отдельных приложений" },
+    settings: { title: "Настройки", sub: "движок, автозагрузка, обновления, аналитика" },
   };
   const CAT_LABEL = { blocked: "обход", normal: "обычный сайт", voice: "голос / UDP" };
   const RING_C = 2 * Math.PI * 66;
@@ -115,13 +114,14 @@
   }
 
   function candName(s, id) {
-    if (id === "orchestra") return "Оркестратор Zapret (официальный)";
+    if (id === "orchestra") return "Оркестратор";
     const c = (s.candidates || []).find((x) => x.id === id);
     return c ? c.name : id || "—";
   }
 
   /* ------------------------------ navigation ------------------------------ */
   function setPage(page) {
+    if (page === "monitor" || page === "diag") page = "check";
     if (!PAGES[page]) page = "overview";
     if (page !== ui.page) {
       if (page === "dns") ui.dnsDirty = false;
@@ -183,7 +183,7 @@
     } else {
       badge.hidden = true;
     }
-    const monNav = document.querySelector('.nav-item[data-page="monitor"]');
+    const monNav = document.querySelector('.nav-item[data-page="check"]');
     if (monNav) monNav.classList.toggle("mon-on", !!(s.settings.monitor_enabled && s.status.active_id && st.can_control));
     const dnsNav = document.querySelector('.nav-item[data-page="dns"]');
     if (dnsNav) dnsNav.classList.toggle("dns-on", !!(s.dns && ((s.dns.dnscrypt && s.dns.dnscrypt.running) || s.dns.has_saved)));
@@ -219,15 +219,15 @@
     $("ov-strategy").textContent = st.active_id ? candName(s, st.active_id) : "Стратегия не выбрана";
     let desc;
     if (tun.running) {
-      desc = `Идёт подбор: проверяется «${tun.current_name || "…"}» (${tun.current_index + 1} из ${tun.total || "?"}). Стратегия будет применена автоматически.`;
+      desc = `Идёт подбор: проверяется «${tun.current_name || "…"}» (${tun.current_index + 1} из ${tun.total || "?"}). Рабочая стратегия применится автоматически.`;
     } else if (st.active_id === "orchestra" && s.settings.engine_mode === "orchestrator") {
       desc = s.settings.monitor_enabled
-        ? `Официальный оркестратор Zapret активен. Фоновый контроль каждые ${s.settings.monitor_interval} с: при сбое — быстрая перепроверка (через 5 с), при подтверждённой деградации оркестратор перезапускается (не чаще раза в 5 минут).`
-        : "Официальный оркестратор Zapret активен. Фоновый контроль выключен — включите его на вкладке «Мониторинг».";
+        ? `Оркестратор подбирает стратегию под каждое соединение. Фоновая проверка — каждые ${s.settings.monitor_interval} с; при подтверждённом сбое движок перезапускается.`
+        : "Оркестратор подбирает стратегию под каждое соединение. Фоновая проверка выключена — включите её на вкладке «Проверки».";
     } else if (st.active_id) {
       desc = s.settings.monitor_enabled
-        ? `Стратегия активна. Фоновый контроль каждые ${s.settings.monitor_interval} с${s.settings.auto_retune ? ", при деградации — автоматический переподбор" : ""}.`
-        : "Стратегия активна. Фоновый контроль выключен — включите его на вкладке «Мониторинг».";
+        ? `Стратегия активна. Фоновая проверка — каждые ${s.settings.monitor_interval} с${s.settings.auto_retune ? ", при сбое стратегия подбирается заново" : ""}.`
+        : "Стратегия активна. Фоновая проверка выключена — включите её на вкладке «Проверки».";
     } else {
       desc = "Стратегия ещё не выбрана. Запустите автоподбор — ZapTune проверит все стратегии на реальном трафике и выберет лучшую.";
     }
@@ -240,14 +240,14 @@
     else chips.push(`<span class="chip warn"><i class="dot"></i>Без прав администратора</span>`);
     if (st.winws2_running) chips.push(`<span class="chip ok"><i class="dot"></i>winws2 активен</span>`);
     else if (st.can_control) chips.push(`<span class="chip bad"><i class="dot"></i>winws2 остановлен</span>`);
-    if (st.official_gui_running) chips.push(`<span class="chip warn"><i class="dot"></i>Официальный Zapret запущен</span>`);
+    if (st.official_gui_running) chips.push(`<span class="chip warn"><i class="dot"></i>Запущен Zapret GUI</span>`);
     if (st.active_id) {
-      if (s.settings.monitor_enabled) chips.push(`<span class="chip accent"><i class="dot"></i>Мониторинг · ${s.settings.monitor_interval} с</span>`);
-      else chips.push(`<span class="chip"><i class="dot"></i>Мониторинг выключен</span>`);
-      if (s.settings.auto_retune) chips.push(`<span class="chip accent"><i class="dot"></i>Автопереподбор</span>`);
+      if (s.settings.monitor_enabled) chips.push(`<span class="chip accent"><i class="dot"></i>Фоновая проверка · ${s.settings.monitor_interval} с</span>`);
+      else chips.push(`<span class="chip"><i class="dot"></i>Фоновая проверка выключена</span>`);
+      if (s.settings.auto_retune) chips.push(`<span class="chip accent"><i class="dot"></i>Автоподбор при сбое</span>`);
     }
     if (st.engine_off) chips.push(`<span class="chip bad"><i class="dot"></i>Движок остановлен</span>`);
-    if (s.settings.engine_mode === "orchestrator") chips.push(`<span class="chip accent"><i class="dot"></i>Движок: Оркестратор Zapret</span>`);
+    if (s.settings.engine_mode === "orchestrator") chips.push(`<span class="chip accent"><i class="dot"></i>Движок: Оркестратор</span>`);
     if (s.tgproxy && s.tgproxy.running) chips.push(`<span class="chip"><i class="dot"></i>Telegram-прокси</span>`);
     if (s.warp && s.warp.split && s.warp.split.running) chips.push(`<span class="chip"><i class="dot"></i>${(s.warp.config && s.warp.config.provider === "amnezia") ? "Amnezia split" : "WARP split"}</span>`);
     if (s.voice_guard && s.voice_guard.enabled !== false && s.voice_guard.active) chips.push(`<span class="chip warn"><i class="dot"></i>Звонок Discord — автопереподбор отложен</span>`);
@@ -286,7 +286,7 @@
       $("ov-voice-sub").textContent = `потери UDP ${Math.round((m.voice_loss || 0) * 100)}% · голосовой UDP не проходит`;
     } else {
       $("ov-voice").textContent = "—";
-      $("ov-voice-sub").textContent = "STUN RTT и потери пакетов";
+      $("ov-voice-sub").textContent = "задержка и потери голосовых пакетов";
     }
 
     const base = mon.baseline && mon.baseline > 0 ? Number(mon.baseline) : null;
@@ -301,7 +301,7 @@
 
     // probes
     const probes = (am && am.probes) || [];
-    $("ov-probes-sub").textContent = am ? `${am.source} · ${fmtTime(mon.last_check || s.diagnostics.at)}` : "быстрый набор мониторинга";
+    $("ov-probes-sub").textContent = am ? `${am.source} · ${fmtTime(mon.last_check || s.diagnostics.at)}` : "быстрый набор проверок";
     $("ov-probes-time").textContent = probes.length ? fmtTime(mon.last_check || s.diagnostics.at) : "—";
     $("ov-probes").innerHTML = probes.length ? probes.map(probeHtml).join("") : `<div class="empty">Проверок ещё не было</div>`;
 
@@ -357,7 +357,7 @@
     $("btn-tune-start").hidden = running;
     $("btn-tune-stop").hidden = !running;
     $("btn-tune-start").disabled = !s.status.can_control || running || s.diagnostics.running || orchMode;
-    $("btn-tune-start").title = orchMode ? "В режиме официального оркестратора Zapret общий подбор пресетов winws2 не используется" : (s.status.can_control ? "" : "Нужны права администратора");
+    $("btn-tune-start").title = orchMode ? "В режиме оркестратора общий подбор стратегий не используется" : (s.status.can_control ? "" : "Нужны права администратора");
 
     let stateLabel, current;
     const nowS = s.now || Date.now() / 1000;
@@ -374,8 +374,8 @@
       const best = tun.best_id ? results.find((r) => r.id === tun.best_id) : null;
       current = best ? `Лучшая стратегия: «${best.name}» · оценка ${best.score}` : "Ни одна стратегия не прошла проверку";
     } else if (orchMode) {
-      stateLabel = "ОРКЕСТРАТОР ZAPRET";
-      current = "Официальный оркестратор Zapret сам подбирает стратегии для каждого соединения (как в официальном Zapret) — общий перебор пресетов winws2 в этом режиме не запускается. Он нужен только для классического движка winws2.";
+      stateLabel = "ОРКЕСТРАТОР";
+      current = "Оркестратор сам подбирает стратегию под каждое соединение, поэтому общий перебор стратегий в этом режиме не запускается. Он нужен только для классического движка winws2.";
     } else {
       stateLabel = "ГОТОВ К ЗАПУСКУ";
       current = "Кандидаты ещё не проверялись";
@@ -461,7 +461,7 @@
 
   function candTag(source) {
     if (source === "custom") return `<span class="tag accent">своя</span>`;
-    if (source === "user") return `<span class="tag accent">своя · zapret</span>`;
+    if (source === "user") return `<span class="tag accent">своя</span>`;
     if (source === "flowseal") return `<span class="tag accent">Flowseal 1.10.3</span>`;
     if (source === "flowseal2") return `<span class="tag accent">Flowseal 2.0.0</span>`;
     if (source === "community") return `<span class="tag accent">Сообщество</span>`;
@@ -483,7 +483,7 @@
     $("tune-all-cands").innerHTML = cands.map((c, i) => {
       const active = c.id === s.status.active_id;
       const action = active ? "" : `<button class="btn tiny" data-apply-cand="${esc(c.id)}" ${busy ? "disabled" : ""} title="${busy ? "Дождитесь завершения подбора/диагностики или запустите от имени администратора" : "Применить этот пресет"}">Применить</button>`;
-      const hostRules = hostmap[c.id] ? ` <span class="tag">+${hostmap[c.id]} per-host</span>` : "";
+      const hostRules = hostmap[c.id] ? ` <span class="tag">+${hostmap[c.id]} для сайтов</span>` : "";
       return `<div class="cand-apply-row">
         <span class="cand-idx">${i + 1}</span>
         <div class="ca-main">
@@ -536,16 +536,16 @@
       line.textContent = "Нужны права администратора: ZapTune запущен в режиме диагностики и не управляет winws2.";
     } else if (!s.status.active_id) {
       line.className = "status-line";
-      line.textContent = "Активная стратегия не выбрана — запустите автоподбор на вкладке «Автоподбор».";
+      line.textContent = "Активная стратегия не выбрана — запустите автоподбор на вкладке «Стратегии».";
     } else if (mon.consecutive_bad > 0 && mon.degraded_reason) {
       line.className = "status-line " + (mon.consecutive_bad >= 2 ? "bad" : "warn");
-      line.textContent = `${mon.consecutive_bad >= 2 ? "Подтверждённая деградация" : "Подозрение на деградацию"} [${mon.consecutive_bad}/2]: ${mon.degraded_reason}`;
+      line.textContent = `${mon.consecutive_bad >= 2 ? "Сбой подтверждён" : "Похоже на сбой"} [${mon.consecutive_bad}/2]: ${mon.degraded_reason}`;
     } else if (lr) {
       line.className = "status-line ok";
       line.textContent = `Стабильно · оценка ${lr.score} · здоровье ${lr.health}% · TTFB ${lr.avg_ttfb != null ? Math.round(lr.avg_ttfb) + " мс" : "—"} · голос ${lr.voice_rtt != null ? Math.round(lr.voice_rtt) + " мс" : "—"}`;
     } else if (!set.monitor_enabled) {
       line.className = "status-line";
-      line.textContent = "Мониторинг выключен.";
+      line.textContent = "Фоновая проверка выключена.";
     } else {
       line.className = "status-line";
       line.textContent = "Ожидание первой проверки…";
@@ -554,7 +554,7 @@
     const cd = $("mon-cooldown");
     if (mon.cooldown_until && mon.cooldown_until > now) cd.textContent = `Повторный автопереподбор возможен через ${Math.ceil(mon.cooldown_until - now)} с`;
     else if (s.settings.auto_retune && set.monitor_enabled) cd.textContent = (set.engine_mode === "orchestrator")
-      ? "При сбое — быстрая перепроверка (через 5 с); при подтверждении оркестратор Zapret перезапустится (не чаще раза в 5 минут)"
+      ? "При сбое — быстрая перепроверка через 5 с; при подтверждении оркестратор перезапустится (не чаще раза в 5 минут)"
       : "При сбое — перепроверка через 60 с; при подтверждении запустится переподбор стратегий";
     else cd.textContent = "";
 
@@ -603,24 +603,24 @@
 
   function orchEventText(e, s) {
     switch (e.ev) {
-      case "enable": return "Оркестратор Zapret (официальный) включён";
-      case "disable": return "Оркестратор Zapret выключен (режим winws2)";
-      case "orch_start": return `Официальный оркестратор Zapret запущен (${e.reason || ""})${e.vpn_ports && e.vpn_ports.length ? " · UDP-порт(ы) VPN " + e.vpn_ports.join(", ") + " исключены из перехвата winws2" : ""}`;
-      case "orch_restart": return `Деградация подтверждена — перезапуск оркестратора Zapret: ${e.reason || ""}`;
-      case "voice_defer": return `Звонок Discord активен — перезапуск оркестратора отложен (${e.reason || ""})`;
+      case "enable": return "Оркестратор включён";
+      case "disable": return "Оркестратор выключен (режим winws2)";
+      case "orch_start": return `Оркестратор запущен (${e.reason || ""})${e.vpn_ports && e.vpn_ports.length ? " · UDP-порты VPN " + e.vpn_ports.join(", ") + " не перехватываются" : ""}`;
+      case "orch_restart": return `Сбой подтверждён — перезапуск оркестратора: ${e.reason || ""}`;
+      case "voice_defer": return `Идёт звонок Discord — перезапуск оркестратора отложен (${e.reason || ""})`;
       case "pool": return `Пул обновлён (${e.reason || ""}): ${(e.items || []).map((id) => candName(s, id)).join(", ")}`;
       case "active": return `Активная стратегия: «${e.name || candName(s, e.id)}» (${e.reason || ""})${e.score != null ? " · оценка " + Math.round(e.score) : ""}`;
-      case "locked": return e.id === "orchestra" ? `Оркестратор Zapret: канал в норме (оценка ${e.score})` : `Стратегия «${candName(s, e.id)}» подтверждена (оценка ${e.score}) — зафиксирована`;
-      case "suspect": return e.id === "orchestra" ? `Плохая проверка оркестратора Zapret: ${e.reason || ""} — быстрая перепроверка через ${Math.round(e.retry_in || 5)} с` : `Первая плохая проверка «${candName(s, e.id)}»: ${e.reason || ""} — перепроверка через 60 с`;
+      case "locked": return e.id === "orchestra" ? `Оркестратор: канал в норме (оценка ${e.score})` : `Стратегия «${candName(s, e.id)}» подтверждена (оценка ${e.score}) — зафиксирована`;
+      case "suspect": return e.id === "orchestra" ? `Плохая проверка оркестратора: ${e.reason || ""} — быстрая перепроверка через ${Math.round(e.retry_in || 5)} с` : `Первая плохая проверка «${candName(s, e.id)}»: ${e.reason || ""} — перепроверка через 60 с`;
       case "switch": return `Переключение: «${candName(s, e.frm)}» → «${e.to_name || candName(s, e.to)}»${e.score != null ? " (оценка " + Math.round(e.score) + ")" : ""} · ${e.reason || ""}`;
       case "pool_exhausted": return "Пул стратегий исчерпан — запущен полный переподбор";
-      case "host_start": return `Per-host: подбор для ${e.host}${e.port && e.port !== 443 ? ":" + e.port : ""}${e.auto ? " (авто)" : ""}`;
-      case "host_done": return e.mode === "base" ? `Per-host: для ${e.host} базовая стратегия уже работает — правило не нужно` : `Per-host: для ${e.host} выбрана «${e.strategy}»${e.ttfb != null ? " · " + Math.round(e.ttfb) + " мс" : ""} — правило добавлено`;
-      case "host_fail": return `Per-host: для ${e.host} не найдено рабочее правило: ${e.reason || ""}`;
-      case "host_cancelled": return `Per-host: подбор для ${e.host} отменён`;
-      case "host_removed": return `Per-host: правило для ${e.host} удалено`;
-      case "host_check": return `Per-host: проверка ${e.host} — ${e.ok ? "работает" : "не отвечает"}${e.ttfb != null ? " · " + Math.round(e.ttfb) + " мс" : ""}`;
-      case "host_fail_check": return `Per-host: ${e.host} не отвечает [${e.fails}/2]${e.error ? " · " + e.error : ""}`;
+      case "host_start": return `Правило для ${e.host}${e.port && e.port !== 443 ? ":" + e.port : ""}: подбор${e.auto ? " (авто)" : ""}`;
+      case "host_done": return e.mode === "base" ? `Правило для ${e.host}: базовая стратегия уже работает — правило не нужно` : `Правило для ${e.host}: выбрана «${e.strategy}»${e.ttfb != null ? " · " + Math.round(e.ttfb) + " мс" : ""} — добавлено`;
+      case "host_fail": return `Правило для ${e.host}: не найдено рабочее правило: ${e.reason || ""}`;
+      case "host_cancelled": return `Правило для ${e.host}: подбор отменён`;
+      case "host_removed": return `Правило для ${e.host} удалено`;
+      case "host_check": return `Проверка ${e.host}: ${e.ok ? "работает" : "не отвечает"}${e.ttfb != null ? " · " + Math.round(e.ttfb) + " мс" : ""}`;
+      case "host_fail_check": return `${e.host} не отвечает [${e.fails}/2]${e.error ? " · " + e.error : ""}`;
       default: return String(e.ev || "");
     }
   }
@@ -664,22 +664,22 @@
     const on = mode === "orchestrator";
     const tag = $("orch-tag");
     if (!on) { tag.className = "tag"; tag.textContent = "выключен · winws2"; }
-    else if (!s.status.active_id || s.status.active_id !== "orchestra") { tag.className = "tag warn"; tag.textContent = "официальный · не запущен"; }
+    else if (!s.status.active_id || s.status.active_id !== "orchestra") { tag.className = "tag warn"; tag.textContent = "не запущен"; }
     else if (o.locked) { tag.className = "tag ok"; tag.textContent = "канал в норме"; }
-    else { tag.className = "tag accent"; tag.textContent = "официальный · активен"; }
+    else { tag.className = "tag accent"; tag.textContent = "активен"; }
     const line = $("orch-status");
     if (!on) {
       line.className = "status-line";
-      line.textContent = "Оркестратор Zapret выключен: ZapTune использует классический режим winws2 (один активный пресет + повторная проверка через минуту и переподбор после подтверждённой деградации). Включите «Оркестратор Zapret (официальный)» в разделе «Настройки → Движок и запуск».";
+      line.textContent = "Оркестратор выключен: ZapTune использует один активный пресет winws2 с фоновой проверкой и переподбором при сбое. Включить оркестратор можно в разделе «Настройки → Режим движка».";
     } else if (!s.status.active_id || s.status.active_id !== "orchestra") {
       line.className = "status-line warn";
-      line.textContent = "Оркестратор Zapret включён, но ещё не запущен — нажмите «Запустить движок» или примените любую стратегию.";
+      line.textContent = "Оркестратор включён, но ещё не запущен — нажмите «Запустить движок» или примените любую стратегию.";
     } else if (o.locked) {
       line.className = "status-line ok";
-      line.textContent = "Официальный orchestra runtime работает: канал в норме. При подтверждённой деградации (после быстрой перепроверки через 5 с) оркестратор будет перезапущен, но не чаще раза в 5 минут. Исправления ZapTune: Roblox — проверенные TCP/UDP-правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass, UDP-порт VPN (WARP/Amnezia) не перехватывается.";
+      line.textContent = "Оркестратор работает: канал в норме. При подтверждённом сбое он перезапускается автоматически (не чаще раза в 5 минут).";
     } else {
       line.className = "status-line";
-      line.textContent = "Официальный orchestra runtime работает: для каждого соединения (TLS, HTTP, QUIC, WireGuard, MTPROTO, DNS, TCP…) стратегия подбирается на ходу. Исправления ZapTune: Roblox — проверенные TCP/UDP-правила, голос Discord/STUN — фиксированное правило без перебора, прочий UDP — pass, UDP-порт VPN (WARP/Amnezia) не перехватывается.";
+      line.textContent = "Оркестратор работает: для каждого соединения стратегия подбирается на ходу — отдельно для TLS, HTTP, QUIC, WireGuard, MTPROTO, DNS и TCP. Голос Discord и Roblox идут по проверенным правилам, UDP-порты VPN не перехватываются.";
     }
     const pool = o.pool || [];
     const poolEl = $("orch-pool");
@@ -687,7 +687,7 @@
     if (sig !== ui.orchSig) {
       ui.orchSig = sig;
       if (on) {
-        poolEl.innerHTML = `<span class="muted">Стратегии перебирает встроенный оркестратор winws2 (runtime/orchestra, ${o.config ? esc(o.config) : "data/orchestra/orchestra.runtime.txt"}); пул пресетов ZapTune в этом режиме не используется, per-host правила отключены.</span>`;
+        poolEl.innerHTML = `<span class="muted">Оркестратор перебирает стратегии сам (${o.config ? esc(o.config) : "data/orchestra/orchestra.runtime.txt"}); пул стратегий ZapTune и правила для сайтов в этом режиме не используются.</span>`;
       } else {
         poolEl.innerHTML = pool.length
           ? pool.map((p, i) => `<div class="orch-item ${p.id === s.status.active_id ? "active" : ""}"><span class="n">${i + 1}</span><span>${esc(candName(s, p.id))}</span><span class="s">${p.score != null ? Math.round(p.score) : "—"}</span></div>`).join("")
@@ -974,7 +974,7 @@
     const dtag = $("dns-doh-tag");
     if (dn.running) { dtag.className = "tag ok"; dtag.textContent = "работает" + (dn.provider ? " · " + dn.provider : ""); }
     else { dtag.className = "tag"; dtag.textContent = "остановлен"; }
-    $("dns-doh-sub").textContent = dn.exe_present ? "локальный dnscrypt-proxy на 127.0.0.1:53 / [::1]:53" : "dnscrypt-proxy.exe не найден в папке zapret\\exe";
+    $("dns-doh-sub").textContent = dn.exe_present ? "локальный dnscrypt-proxy на 127.0.0.1:53 / [::1]:53" : "dnscrypt-proxy.exe не найден в папке движка";
     const logTxt = (dn.log_tail || []).join("\n") || "журнал пуст";
     const logEl = $("dns-doh-log");
     if (logEl.textContent !== logTxt) { logEl.textContent = logTxt; logEl.scrollTop = logEl.scrollHeight; }
@@ -1003,7 +1003,7 @@
       line.className = "status-line bad"; line.textContent = t.error;
     } else if (t.port_busy) {
       line.className = "status-line warn";
-      line.textContent = `Порт ${cfg.port || 1353} занят — вероятно, работает официальный Zapret GUI со своим Telegram-прокси. Закройте его (кнопка «Закрыть официальный Zapret» в настройках или запуск автоподбора) либо смените порт.`;
+      line.textContent = `Порт ${cfg.port || 1353} занят — возможно, его использует другая программа (например, Zapret GUI со своим Telegram-прокси). Закройте её или выберите другой порт.`;
     } else {
       line.className = "status-line"; line.textContent = "Прокси не запущен.";
     }
@@ -1084,7 +1084,7 @@
     const draft = ui.warpDraft;
     const can = !!s.status.can_control;
 
-    // ---- официальный клиент ----
+    // ---- приложение Cloudflare WARP ----
     const stKey = String(official.status || "unknown");
     const stMap = WARP_STATUS[stKey] || [stKey, "warn"];
     const otag = $("warp-official-tag");
@@ -1102,13 +1102,13 @@
       oline.textContent = "warp-cli: " + official.error;
     } else if (/^connected$/i.test(stKey)) {
       oline.className = "status-line ok";
-      oline.textContent = "Официальный WARP подключён — весь трафик системы идёт через Cloudflare WARP.";
+      oline.textContent = "WARP подключён — весь трафик системы идёт через Cloudflare WARP.";
     } else if (/^connect/i.test(stKey)) {
       oline.className = "status-line warn";
       oline.textContent = "WARP подключается…";
     } else {
       oline.className = "status-line";
-      oline.textContent = "Официальный WARP отключён. Подключение направит через WARP весь трафик (без выбора приложений).";
+      oline.textContent = "WARP отключён. Подключение направит через WARP весь трафик (без выбора приложений).";
     }
     const connected = /^connected$/i.test(stKey) || /^connecting$/i.test(stKey);
     $("btn-warp-connect").disabled = !comp.warp_cli || connected || ui.warpBusy;
@@ -1134,13 +1134,13 @@
       sline.className = "status-line bad"; sline.textContent = split.error;
     } else if (!comp.singbox_ready) {
       sline.className = "status-line warn";
-      sline.textContent = "Компонент sing-box не установлен. Нажмите «Установить компонент sing-box» — ZapTune скачает его с GitHub (~14 МБ) и возьмёт wintun.dll из установленного Cloudflare WARP.";
+      sline.textContent = "Компонент sing-box не установлен. Нажмите «Установить sing-box» — ZapTune скачает его с GitHub (~14 МБ) и возьмёт wintun.dll из установленного Cloudflare WARP.";
     } else if (!can) {
       sline.className = "status-line warn";
       sline.textContent = "Нужны права администратора: TUN-интерфейс для раздельного туннеля создаётся только с правами администратора.";
     } else {
       sline.className = "status-line";
-      sline.textContent = "Раздельный туннель остановлен. Выберите приложения и режим, затем нажмите «Запустить раздельный туннель».";
+      sline.textContent = "Раздельный туннель остановлен. Выберите приложения и режим, затем нажмите «Запустить».";
     }
 
     // ---- форма ----
@@ -1189,7 +1189,8 @@
     const logTxt = (w.log_tail || []).join("\n") || "журнал пуст";
     const logEl = $("warp-log");
     if (logEl.textContent !== logTxt) { logEl.textContent = logTxt; logEl.scrollTop = logEl.scrollHeight; }
-    $("warp-log-sub").textContent = w.work_dir ? w.work_dir + "\\singbox.log" : "warp\\singbox.log";
+    const wls = $("warp-log-sub");
+    if (wls) wls.textContent = w.work_dir ? w.work_dir + "\\singbox.log" : "warp\\singbox.log";
     renderAmnezia(s, draft);
   }
 
@@ -1244,7 +1245,6 @@
   }
 
   /* ------------------------------ settings ------------------------------ */
-  let settingsSig = "";
   function renderSettings(s) {
     $("set-zapret-dir").textContent = s.meta.zapret_dir || "—";
     $("set-data-dir").textContent = s.meta.data_dir || "—";
@@ -1255,9 +1255,6 @@
     const pf = s.perf || {};
     $("set-perf-mem").textContent = pf.rss_mb != null ? `${pf.rss_mb} МБ ОЗУ · ${pf.threads ?? "—"} потоков` : "—";
     $("set-perf-cpu").textContent = pf.proc_cpu != null ? `${pf.proc_cpu}% процесса · ${pf.sys_cpu ?? 0}% системы` : "—";
-    $("btn-kill-official").disabled = !!s.meta.simulate || !s.status.admin;
-    $("btn-kill-official").title = s.meta.simulate ? "Недоступно в симуляции" : "Закрывает Zapret.exe и его winws2, чтобы ZapTune мог управлять winws2";
-
     // автозагрузка
     const au = s.autostart || {};
     const auToggle = $("autostart-toggle");
@@ -1290,12 +1287,12 @@
       $("btn-analytics-flush").disabled = anConsent !== "on" || !an.endpoint_set || !(an.queued > 0) || !!ui.anBusy;
     }
 
-    // движок и автозапуск запрета
+    // движок и автозапуск при открытии
     const engSel = $("set-engine");
     const mode = s.settings.engine_mode || "winws2";
     if (!ui.engineBusy && engSel.value !== mode) engSel.value = mode;
     const etag = $("set-engine-tag");
-    etag.textContent = mode === "orchestrator" ? "Оркестратор Zapret" : "winws2";
+    etag.textContent = mode === "orchestrator" ? "Оркестратор" : "winws2";
     etag.className = "tag " + (mode === "orchestrator" ? "ok" : "accent");
     engSel.disabled = !s.status.can_control || !!ui.engineBusy;
     const aa = $("set-auto-apply");
@@ -1343,19 +1340,6 @@
     if (prog.stage === "done" && prog.message && ui.updateDoneShown !== prog.message) { ui.updateDoneShown = prog.message; toast(prog.message, "ok"); }
     $("btn-update-check").disabled = !!ui.updateBusy || installing;
     $("btn-update-check").textContent = ui.updateBusy ? "Проверяю…" : "Проверить обновления";
-
-    const cands = s.candidates || [];
-    $("set-cand-count").textContent = String(cands.length);
-    const sig = JSON.stringify(cands.map((c) => [c.id, c.name, c.preset, c.source])) + "|" + s.status.active_id;
-    if (sig === settingsSig) return;
-    settingsSig = sig;
-    $("set-candidates").innerHTML = cands.map((c, i) => `<div class="cand-item">
-      <span class="cand-idx">${i + 1}</span>
-      <div class="cand-main">
-        <div class="cand-name">${esc(c.name)} ${candTag(c.source)} ${c.id === s.status.active_id ? `<span class="tag ok">активна</span>` : ""}</div>
-        <div class="cand-file">${esc(c.preset || "")}</div>
-      </div>
-    </div>`).join("");
   }
 
   /* ------------------------------ render all ------------------------------ */
@@ -1363,8 +1347,7 @@
     renderHeader(s);
     if (ui.page === "overview") renderOverview(s);
     else if (ui.page === "tune") renderTune(s);
-    else if (ui.page === "monitor") renderMonitor(s);
-    else if (ui.page === "diag") renderDiag(s);
+    else if (ui.page === "check") { renderDiag(s); renderMonitor(s); }
     else if (ui.page === "dns") renderDns(s);
     else if (ui.page === "tg") renderTg(s);
     else if (ui.page === "warp") renderWarp(s);
@@ -1452,7 +1435,7 @@
 
     $("btn-sim-degrade").addEventListener("click", async () => {
       const j = await api("/api/sim/degrade");
-      if (j.ok) toast(j.degrade ? "Симуляция: голосовой UDP «сломан», следим за мониторингом" : "Симуляция: сбой убран", "ok");
+      if (j.ok) toast(j.degrade ? "Симуляция: голосовой UDP «сломан», следим за проверками" : "Симуляция: сбой убран", "ok");
     });
 
     $("tune-results").addEventListener("click", async (ev) => {
@@ -1478,7 +1461,7 @@
       refresh(true);
     });
 
-    // per-host оркестратор
+    // правила для сайтов (оркестратор)
     $("btn-orch-host-tune").addEventListener("click", async () => {
       const host = $("orch-host-input").value.trim();
       const port = parseInt($("orch-host-port").value, 10) || 443;
@@ -1512,7 +1495,7 @@
         refresh(true);
       } else if (rb) {
         const host = rb.dataset.orchRemove;
-        if (!confirm(`Удалить per-host правило для ${host}? Трафик к нему снова пойдёт через базовую стратегию.`)) return;
+        if (!confirm(`Удалить правило для ${host}? Трафик к нему снова пойдёт через базовую стратегию.`)) return;
         const j = await api("/api/orch/host/remove", { host });
         if (j.ok) toast(`Правило для ${host} удалено`, "ok");
         refresh(true);
@@ -1672,19 +1655,19 @@
       refresh(true);
     });
 
-    // ---- движок, автозапуск запрета, обновления ----
+    // ---- движок, автозапуск при открытии, обновления ----
     $("set-engine").addEventListener("change", async (e) => {
       const mode = e.target.value;
       ui.engineBusy = true;
       const j = await api("/api/settings", { engine_mode: mode });
       ui.engineBusy = false;
-      if (j.ok) toast(mode === "orchestrator" ? "Движок: Оркестратор Zapret (официальный)" : "Движок: winws2", "ok");
+      if (j.ok) toast(mode === "orchestrator" ? "Движок: Оркестратор" : "Движок: winws2", "ok");
       refresh(true);
     });
     $("set-auto-apply").addEventListener("change", async (e) => {
       const on = e.target.checked;
       const j = await api("/api/settings", { auto_apply_on_start: on });
-      if (j.ok) toast(on ? "Автозапуск запрета при открытии ZapTune включён" : "Автозапуск запрета при открытии ZapTune выключен", "ok");
+      if (j.ok) toast(on ? "Автозапуск движка при открытии ZapTune включён" : "Автозапуск движка при открытии ZapTune выключен", "ok");
       refresh(true);
     });
     $("btn-update-check").addEventListener("click", async () => {
@@ -1932,12 +1915,6 @@
       refresh(true);
     });
 
-    $("btn-kill-official").addEventListener("click", async () => {
-      if (!confirm("Закрыть официальный Zapret GUI и его winws2? Активная стратегия ZapTune не пострадает — она будет перезапущена.")) return;
-      const j = await api("/api/kill_official");
-      if (j.ok) toast("Официальный Zapret закрыт", "ok");
-      refresh(true);
-    });
     $("btn-shutdown").addEventListener("click", async () => {
       if (!confirm("Завершить ZapTune? winws2 будет остановлен, обход блокировок перестанет работать до следующего запуска.")) return;
       const j = await api("/api/shutdown");
