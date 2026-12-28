@@ -1,13 +1,17 @@
 {
- "generated_at": 1798446808.021111,
+ "generated_at": 1798486678.9296446,
  "window_days": 14,
  "installs_total": 2,
  "installs_active": 2,
- "events_total": 68,
+ "events_total": 239,
  "versions": [
   {
+   "version": "1.6.0",
+   "installs": 1
+  },
+  {
    "version": "1.5.3",
-   "installs": 2
+   "installs": 1
   }
  ],
  "os": [
@@ -17,26 +21,26 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 52,
-  "strategy_applied": 8,
-  "update_started": 3,
-  "app_start": 3,
-  "tuning_finished": 2
+  "monitor_degraded": 210,
+  "strategy_applied": 16,
+  "app_start": 5,
+  "tuning_finished": 4,
+  "update_started": 4
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 11
+   "count": 21
   }
  ],
  "applied_strategies": [
   {
    "key": "by_tryapochka_v3_optimized",
-   "count": 3
+   "count": 7
   },
   {
    "key": "by_tryapochka_v3",
-   "count": 3
+   "count": 7
   },
   {
    "key": "v3_hybrid",
@@ -44,39 +48,39 @@
   }
  ],
  "apply_reasons": {
-  "startup": 3,
-  "cancel": 2,
-  "manual": 2,
-  "live": 1
+  "startup": 5,
+  "cancel": 4,
+  "manual": 4,
+  "live": 3
  },
  "failed_probes": [
   {
    "key": "yt_video",
-   "count": 52
+   "count": 202
   },
   {
    "key": "youtube",
-   "count": 8
+   "count": 36
   },
   {
    "key": "discord",
-   "count": 7
+   "count": 17
   },
   {
    "key": "discord_api",
-   "count": 7
-  },
-  {
-   "key": "discord_ws",
-   "count": 7
-  },
-  {
-   "key": "ytimg",
-   "count": 3
+   "count": 17
   },
   {
    "key": "googlevideo",
-   "count": 2
+   "count": 17
+  },
+  {
+   "key": "discord_ws",
+   "count": 15
+  },
+  {
+   "key": "ytimg",
+   "count": 13
   },
   {
    "key": "rbx_h3",
@@ -108,23 +112,24 @@
   }
  ],
  "tuning": {
-  "runs": 2,
+  "runs": 4,
   "completed": 0,
-  "cancelled": 2,
-  "burst_requeues": 10,
+  "cancelled": 4,
+  "burst_requeues": 18,
   "best": [],
   "applied": [
    {
     "key": "by_tryapochka_v3_optimized",
-    "count": 2
+    "count": 4
    }
   ]
  },
- "monitor_degradations": 52,
+ "monitor_degradations": 210,
  "dns": {},
  "update_targets": {
   "v1.5.1": 1,
   "v1.5.2": 1,
-  "v1.5.3": 1
+  "v1.5.3": 1,
+  "v1.6.0": 1
  }
 }
