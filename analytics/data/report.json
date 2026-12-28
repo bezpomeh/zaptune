@@ -1,25 +1,92 @@
 {
- "generated_at": 1798421235.8219144,
+ "generated_at": 1798436374.8587737,
  "window_days": 14,
- "installs_total": 0,
- "installs_active": 0,
- "events_total": 0,
- "versions": [],
- "os": [],
- "event_counts": {},
- "engines": [],
- "applied_strategies": [],
- "apply_reasons": {},
- "failed_probes": [],
- "tuning": {
-  "runs": 0,
-  "completed": 0,
-  "cancelled": 0,
-  "burst_requeues": 0,
-  "best": [],
-  "applied": []
+ "installs_total": 1,
+ "installs_active": 1,
+ "events_total": 57,
+ "versions": [
+  {
+   "version": "1.5.1",
+   "installs": 1
+  }
+ ],
+ "os": [
+  {
+   "os": "Windows 10",
+   "installs": 1
+  }
+ ],
+ "event_counts": {
+  "monitor_degraded": 50,
+  "strategy_applied": 4,
+  "tuning_finished": 1,
+  "update_started": 1,
+  "app_start": 1
  },
- "monitor_degradations": 0,
+ "engines": [
+  {
+   "key": "winws2",
+   "count": 5
+  }
+ ],
+ "applied_strategies": [
+  {
+   "key": "by_tryapochka_v3_optimized",
+   "count": 2
+  },
+  {
+   "key": "v3_hybrid",
+   "count": 2
+  }
+ ],
+ "apply_reasons": {
+  "cancel": 1,
+  "manual": 1,
+  "startup": 1,
+  "live": 1
+ },
+ "failed_probes": [
+  {
+   "key": "yt_video",
+   "count": 50
+  },
+  {
+   "key": "youtube",
+   "count": 6
+  },
+  {
+   "key": "discord",
+   "count": 5
+  },
+  {
+   "key": "discord_api",
+   "count": 5
+  },
+  {
+   "key": "discord_ws",
+   "count": 5
+  },
+  {
+   "key": "ytimg",
+   "count": 1
+  }
+ ],
+ "tuning": {
+  "runs": 1,
+  "completed": 0,
+  "cancelled": 1,
+  "burst_requeues": 4,
+  "best": [],
+  "applied": [
+   {
+    "key": "by_tryapochka_v3_optimized",
+    "count": 1
+   }
+  ]
+ },
+ "monitor_degradations": 50,
  "dns": {},
- "update_targets": {}
+ "update_targets": {
+  "v1.5.1": 1
+ }
 }
