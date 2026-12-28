@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -301,6 +301,57 @@ def _strip_live_wf_filter(cfg_path: Path) -> Path:
         out.append(s)
     p.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     return p
+
+
+_TUNE_FW_LOCK = threading.Lock()
+_tune_fw_checked = False
+
+
+def _tune_firewall_rule_args(exe: str, rule_name: str, proto: str, lo: int, hi: int) -> list:
+    """Аргументы netsh для входящего правила брандмауэра под тестовые порты автоподбора."""
+    return ["netsh", "advfirewall", "firewall", "add", "rule",
+            "name=" + rule_name, "dir=in", "action=allow",
+            "program=" + exe, f"localport={int(lo)}-{int(hi)}", "protocol=" + proto,
+            "enable=yes", "profile=any"]
+
+
+def _ensure_tune_firewall_rules(lo: int | None = None, hi: int | None = None) -> bool:
+    """Тихо разрешить ZapTune тестовые порты в брандмауэре Windows.
+
+    Пробы автоподбора привязываются к локальным портам 42000–47999, из-за чего Windows Defender
+    Firewall показывает запрос «разрешить доступ» (с щитом администратора). ZapTune и так запущен
+    с правами администратора, поэтому правило добавляется заранее и без диалога.
+    """
+    global _tune_fw_checked
+    if not _IS_WIN or not FROZEN:
+        return False
+    if _tune_fw_checked:
+        return True
+    with _TUNE_FW_LOCK:
+        if _tune_fw_checked:
+            return True
+        try:
+            exe = str(Path(sys.executable).resolve())
+        except Exception:
+            return False
+        if not exe or not Path(exe).is_file():
+            return False
+        lo = TUNE_PORT_BASE if lo is None else int(lo)
+        hi = (TUNE_PORT_BASE + TUNE_PORT_SPAN - 1) if hi is None else int(hi)
+        flags = 0x08000000
+        ok_all = True
+        for rule_name, proto in (("ZapTune autotune TCP", "tcp"), ("ZapTune autotune UDP", "udp")):
+            try:
+                subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + rule_name],
+                               capture_output=True, timeout=8, creationflags=flags)
+                r = subprocess.run(_tune_firewall_rule_args(exe, rule_name, proto, lo, hi),
+                                   capture_output=True, timeout=8, creationflags=flags)
+                if r.returncode != 0:
+                    ok_all = False
+            except Exception:
+                ok_all = False
+        _tune_fw_checked = ok_all
+        return ok_all
 
 
 def _write_test_config(src_cfg: Path, dst_cfg: Path, lo: int, hi: int) -> Path:
@@ -2909,6 +2960,13 @@ class Engine:
             self._tune_legacy_stopped = legacy_stopped
             _kill_test_winws()
             _clean_tune_test_dir()
+            try:
+                if _ensure_tune_firewall_rules() and not getattr(self, "_fw_rule_logged", False):
+                    self._fw_rule_logged = True
+                    self.add_log("info", f"Брандмауэр: разрешены тестовые порты автоподбора "
+                                         f"{TUNE_PORT_BASE}–{TUNE_PORT_BASE + TUNE_PORT_SPAN - 1} без запроса")
+            except Exception:
+                pass
         else:
             self._tune_legacy_stopped = False
         self._tuning_thread = threading.Thread(target=self._tuning_worker, args=(reason,), daemon=True)
@@ -3254,8 +3312,12 @@ class Engine:
                 self.state["tuning"]["done_count"] = sum(1 for r in results if r["status"] == "done")
                 self.state["tuning"]["results"] = copy.deepcopy(results)
                 self.state["tuning"]["best_id"] = best["id"] if best else None
-                if not cancelled:
-                    self.state["status"]["mode"] = "idle"
+                if self.state["status"].get("active_id") != "orchestra":
+                    if self.state["status"].get("engine_off"):
+                        self.state["status"]["mode"] = "stopped"
+                    else:
+                        self.state["status"]["mode"] = ("monitoring" if self.state["settings"].get("monitor_enabled")
+                                                        else "idle")
             if cancelled:
                 self.add_log("warn", "Подбор отменён — рабочая стратегия не менялась")
                 if getattr(self, "_tune_legacy_stopped", False):
