@@ -1,9 +1,9 @@
 {
- "generated_at": 1798567956.8293488,
+ "generated_at": 1798588168.6140287,
  "window_days": 14,
  "installs_total": 5,
  "installs_active": 5,
- "events_total": 671,
+ "events_total": 730,
  "versions": [
   {
    "version": "1.7.2",
@@ -25,9 +25,9 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 564,
-  "strategy_applied": 50,
-  "tuning_finished": 29,
+  "monitor_degraded": 602,
+  "strategy_applied": 59,
+  "tuning_finished": 41,
   "app_start": 16,
   "update_started": 9,
   "dns_applied": 3
@@ -35,13 +35,13 @@
  "engines": [
   {
    "key": "winws2",
-   "count": 66
+   "count": 75
   }
  ],
  "applied_strategies": [
   {
    "key": "by_tryapochka_v3",
-   "count": 12
+   "count": 13
   },
   {
    "key": "flowseal2_general_alt4",
@@ -56,15 +56,15 @@
    "count": 6
   },
   {
-   "key": "v3_hybrid",
-   "count": 3
-  },
-  {
    "key": "flowseal2_general_alt13",
-   "count": 3
+   "count": 4
   },
   {
    "key": "community_general_alt_game_filter",
+   "count": 4
+  },
+  {
+   "key": "v3_hybrid",
    "count": 3
   },
   {
@@ -94,35 +94,67 @@
   {
    "key": "community_default_youtube_no_quic_wssize_ramp_game_filter",
    "count": 1
+  },
+  {
+   "key": "flowseal2_general_alt9",
+   "count": 1
+  },
+  {
+   "key": "hostfakesplit",
+   "count": 1
+  },
+  {
+   "key": "community_general_simple_fake_alt2_game_filter",
+   "count": 1
+  },
+  {
+   "key": "flowseal2_general_fake_tls_auto_alt",
+   "count": 1
+  },
+  {
+   "key": "flowseal_general_alt1_1_10_3_game_filter",
+   "count": 1
+  },
+  {
+   "key": "community_default_multisplit_stun_game_filter",
+   "count": 1
   }
  ],
  "apply_reasons": {
-  "tune": 17,
+  "tune": 25,
   "startup": 16,
-  "manual": 9,
+  "manual": 10,
   "cancel": 5,
   "live": 3
  },
  "failed_probes": [
   {
    "key": "rbx_cf",
-   "count": 319
+   "count": 346
   },
   {
    "key": "stun_sipnet",
-   "count": 295
+   "count": 309
   },
   {
    "key": "yt_video",
    "count": 233
   },
   {
-   "key": "youtube",
-   "count": 45
+   "key": "roblox",
+   "count": 70
   },
   {
-   "key": "roblox",
-   "count": 44
+   "key": "youtube",
+   "count": 46
+  },
+  {
+   "key": "discord",
+   "count": 21
+  },
+  {
+   "key": "discord_api",
+   "count": 21
   },
   {
    "key": "googlevideo",
@@ -130,14 +162,6 @@
   },
   {
    "key": "vk",
-   "count": 20
-  },
-  {
-   "key": "discord",
-   "count": 19
-  },
-  {
-   "key": "discord_api",
    "count": 19
   },
   {
@@ -150,6 +174,10 @@
   },
   {
    "key": "roblox_assets",
+   "count": 5
+  },
+  {
+   "key": "rbx_h3",
    "count": 4
   },
   {
@@ -159,10 +187,6 @@
   {
    "key": "rbx_akamai",
    "count": 3
-  },
-  {
-   "key": "rbx_h3",
-   "count": 2
   },
   {
    "key": "yandex",
@@ -178,22 +202,22 @@
   }
  ],
  "tuning": {
-  "runs": 29,
-  "completed": 22,
+  "runs": 41,
+  "completed": 34,
   "cancelled": 7,
   "burst_requeues": 50,
   "best": [
+   {
+    "key": "community_general_alt_game_filter",
+    "count": 11
+   },
    {
     "key": "flowseal2_general_alt4",
     "count": 7
    },
    {
-    "key": "community_general_alt_game_filter",
-    "count": 6
-   },
-   {
     "key": "flowseal2_general_alt13",
-    "count": 2
+    "count": 3
    },
    {
     "key": "community_gaming_game_filter",
@@ -218,16 +242,40 @@
    {
     "key": "community_default_youtube_no_quic_wssize_ramp_game_filter",
     "count": 1
+   },
+   {
+    "key": "hostfakesplit",
+    "count": 1
+   },
+   {
+    "key": "community_general_simple_fake_alt2_game_filter",
+    "count": 1
+   },
+   {
+    "key": "flowseal2_general_fake_tls_auto_alt",
+    "count": 1
+   },
+   {
+    "key": "flowseal_general_alt1_1_10_3_game_filter",
+    "count": 1
+   },
+   {
+    "key": "community_default_multisplit_stun_game_filter",
+    "count": 1
+   },
+   {
+    "key": "by_tryapochka_v3",
+    "count": 1
    }
   ],
   "applied": [
    {
-    "key": "flowseal2_general_alt4",
-    "count": 7
+    "key": "community_general_alt_game_filter",
+    "count": 11
    },
    {
-    "key": "community_general_alt_game_filter",
-    "count": 6
+    "key": "flowseal2_general_alt4",
+    "count": 7
    },
    {
     "key": "by_tryapochka_v3_optimized",
@@ -235,15 +283,15 @@
    },
    {
     "key": "flowseal2_general_alt13",
+    "count": 3
+   },
+   {
+    "key": "by_tryapochka_v3",
     "count": 2
    },
    {
     "key": "community_gaming_game_filter",
     "count": 2
-   },
-   {
-    "key": "by_tryapochka_v3",
-    "count": 1
    },
    {
     "key": "flowseal2_general_simple_fake",
@@ -272,10 +320,18 @@
    {
     "key": "community_default_youtube_no_quic_wssize_ramp_game_filter",
     "count": 1
+   },
+   {
+    "key": "hostfakesplit",
+    "count": 1
+   },
+   {
+    "key": "community_general_simple_fake_alt2_game_filter",
+    "count": 1
    }
   ]
  },
- "monitor_degradations": 564,
+ "monitor_degradations": 602,
  "dns": {
   "__system__": 2,
   "OpenDNS": 1

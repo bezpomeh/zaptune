@@ -1,19 +1,19 @@
-ZapTune anonymous analytics — 2026-12-29 18:12 UTC
-window: 14 days | installs total: 5 | active: 5 | events: 671
+ZapTune anonymous analytics — 2026-12-29 23:49 UTC
+window: 14 days | installs total: 5 | active: 5 | events: 730
 
 Versions: 1.7.2 (3), 1.7.1 (1), 1.5.3 (1)
 OS: Windows 10 (5)
-Engines: winws2 (66)
-Events (window): monitor_degraded=564, strategy_applied=50, tuning_finished=29, app_start=16, update_started=9, dns_applied=3
+Engines: winws2 (75)
+Events (window): monitor_degraded=602, strategy_applied=59, tuning_finished=41, app_start=16, update_started=9, dns_applied=3
 
 Top applied strategies:
-      12  by_tryapochka_v3
+      13  by_tryapochka_v3
        9  flowseal2_general_alt4
        7  by_tryapochka_v3_optimized
        6  flowseal2_general_simple_fake
+       4  flowseal2_general_alt13
+       4  community_general_alt_game_filter
        3  v3_hybrid
-       3  flowseal2_general_alt13
-       3  community_general_alt_game_filter
        1  flowseal2_general_exp
        1  community_ultimate_main_riot_valorant_game_filter
        1  flowseal2_general_alt11
@@ -21,29 +21,35 @@ Top applied strategies:
        1  community_gaming_game_filter
        1  community_testerskiy_by_ssb
        1  community_default_youtube_no_quic_wssize_ramp_game_filter
-Apply reasons: tune=17, startup=16, manual=9, cancel=5, live=3
+       1  flowseal2_general_alt9
+       1  hostfakesplit
+       1  community_general_simple_fake_alt2_game_filter
+       1  flowseal2_general_fake_tls_auto_alt
+       1  flowseal_general_alt1_1_10_3_game_filter
+       1  community_default_multisplit_stun_game_filter
+Apply reasons: tune=25, startup=16, manual=10, cancel=5, live=3
 
 Failed probes (top):
-     319  rbx_cf
-     295  stun_sipnet
+     346  rbx_cf
+     309  stun_sipnet
      233  yt_video
-      45  youtube
-      44  roblox
+      70  roblox
+      46  youtube
+      21  discord
+      21  discord_api
       20  googlevideo
-      20  vk
-      19  discord
-      19  discord_api
+      19  vk
       18  discord_ws
       13  ytimg
-       4  roblox_assets
+       5  roblox_assets
+       4  rbx_h3
        4  github
        3  rbx_akamai
-       2  rbx_h3
        1  yandex
        1  ozon_h3
        1  steam
 
-Auto-tuning: runs=29 completed=22 cancelled=7 burst_requeues=50
-  best: flowseal2_general_alt4 (7), community_general_alt_game_filter (6), flowseal2_general_alt13 (2), community_gaming_game_filter (2), community_ultimate_main_riot_valorant_game_filter (1), flowseal2_general_alt11 (1), flowseal2_general_alt14 (1), community_testerskiy_by_ssb (1), community_default_youtube_no_quic_wssize_ramp_game_filter (1)
-  applied after tuning: flowseal2_general_alt4 (7), community_general_alt_game_filter (6), by_tryapochka_v3_optimized (4), flowseal2_general_alt13 (2), community_gaming_game_filter (2), by_tryapochka_v3 (1), flowseal2_general_simple_fake (1), community_ultimate_main_riot_valorant_game_filter (1), flowseal2_general_alt11 (1), v3_hybrid (1)
-Monitor degradations: 564 | DNS: {'__system__': 2, 'OpenDNS': 1} | updates: {'v1.7.1': 2, 'v1.7.2': 2, 'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1}
+Auto-tuning: runs=41 completed=34 cancelled=7 burst_requeues=50
+  best: community_general_alt_game_filter (11), flowseal2_general_alt4 (7), flowseal2_general_alt13 (3), community_gaming_game_filter (2), community_ultimate_main_riot_valorant_game_filter (1), flowseal2_general_alt11 (1), flowseal2_general_alt14 (1), community_testerskiy_by_ssb (1), community_default_youtube_no_quic_wssize_ramp_game_filter (1), hostfakesplit (1)
+  applied after tuning: community_general_alt_game_filter (11), flowseal2_general_alt4 (7), by_tryapochka_v3_optimized (4), flowseal2_general_alt13 (3), by_tryapochka_v3 (2), community_gaming_game_filter (2), flowseal2_general_simple_fake (1), community_ultimate_main_riot_valorant_game_filter (1), flowseal2_general_alt11 (1), v3_hybrid (1)
+Monitor degradations: 602 | DNS: {'__system__': 2, 'OpenDNS': 1} | updates: {'v1.7.1': 2, 'v1.7.2': 2, 'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1}
