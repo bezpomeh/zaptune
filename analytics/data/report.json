@@ -1,12 +1,12 @@
 {
- "generated_at": 1798486678.9296446,
+ "generated_at": 1798512170.8613799,
  "window_days": 14,
  "installs_total": 2,
  "installs_active": 2,
- "events_total": 239,
+ "events_total": 260,
  "versions": [
   {
-   "version": "1.6.0",
+   "version": "1.7.1",
    "installs": 1
   },
   {
@@ -21,46 +21,55 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 210,
-  "strategy_applied": 16,
-  "app_start": 5,
-  "tuning_finished": 4,
-  "update_started": 4
+  "monitor_degraded": 217,
+  "strategy_applied": 22,
+  "app_start": 8,
+  "tuning_finished": 7,
+  "update_started": 6
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 21
+   "count": 30
   }
  ],
  "applied_strategies": [
+  {
+   "key": "by_tryapochka_v3",
+   "count": 11
+  },
   {
    "key": "by_tryapochka_v3_optimized",
    "count": 7
   },
   {
-   "key": "by_tryapochka_v3",
-   "count": 7
+   "key": "v3_hybrid",
+   "count": 2
   },
   {
-   "key": "v3_hybrid",
+   "key": "flowseal2_general_alt4",
    "count": 2
   }
  ],
  "apply_reasons": {
-  "startup": 5,
+  "startup": 8,
+  "manual": 5,
   "cancel": 4,
-  "manual": 4,
-  "live": 3
+  "live": 3,
+  "tune": 2
  },
  "failed_probes": [
   {
    "key": "yt_video",
-   "count": 202
+   "count": 209
   },
   {
    "key": "youtube",
-   "count": 36
+   "count": 38
+  },
+  {
+   "key": "googlevideo",
+   "count": 19
   },
   {
    "key": "discord",
@@ -71,12 +80,8 @@
    "count": 17
   },
   {
-   "key": "googlevideo",
-   "count": 17
-  },
-  {
    "key": "discord_ws",
-   "count": 15
+   "count": 16
   },
   {
    "key": "ytimg",
@@ -112,24 +117,39 @@
   }
  ],
  "tuning": {
-  "runs": 4,
-  "completed": 0,
-  "cancelled": 4,
+  "runs": 7,
+  "completed": 2,
+  "cancelled": 5,
   "burst_requeues": 18,
-  "best": [],
+  "best": [
+   {
+    "key": "flowseal2_general_alt4",
+    "count": 2
+   }
+  ],
   "applied": [
    {
     "key": "by_tryapochka_v3_optimized",
     "count": 4
+   },
+   {
+    "key": "flowseal2_general_alt4",
+    "count": 2
+   },
+   {
+    "key": "by_tryapochka_v3",
+    "count": 1
    }
   ]
  },
- "monitor_degradations": 210,
+ "monitor_degradations": 217,
  "dns": {},
  "update_targets": {
   "v1.5.1": 1,
   "v1.5.2": 1,
   "v1.5.3": 1,
-  "v1.6.0": 1
+  "v1.6.0": 1,
+  "v1.7.0": 1,
+  "v1.7.1": 1
  }
 }

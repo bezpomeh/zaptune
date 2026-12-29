@@ -1,24 +1,25 @@
-ZapTune anonymous analytics — 2026-12-28 19:37 UTC
-window: 14 days | installs total: 2 | active: 2 | events: 239
+ZapTune anonymous analytics — 2026-12-29 02:42 UTC
+window: 14 days | installs total: 2 | active: 2 | events: 260
 
-Versions: 1.6.0 (1), 1.5.3 (1)
+Versions: 1.7.1 (1), 1.5.3 (1)
 OS: Windows 10 (2)
-Engines: winws2 (21)
-Events (window): monitor_degraded=210, strategy_applied=16, app_start=5, tuning_finished=4, update_started=4
+Engines: winws2 (30)
+Events (window): monitor_degraded=217, strategy_applied=22, app_start=8, tuning_finished=7, update_started=6
 
 Top applied strategies:
+      11  by_tryapochka_v3
        7  by_tryapochka_v3_optimized
-       7  by_tryapochka_v3
        2  v3_hybrid
-Apply reasons: startup=5, cancel=4, manual=4, live=3
+       2  flowseal2_general_alt4
+Apply reasons: startup=8, manual=5, cancel=4, live=3, tune=2
 
 Failed probes (top):
-     202  yt_video
-      36  youtube
+     209  yt_video
+      38  youtube
+      19  googlevideo
       17  discord
       17  discord_api
-      17  googlevideo
-      15  discord_ws
+      16  discord_ws
       13  ytimg
        2  rbx_h3
        1  roblox
@@ -28,7 +29,7 @@ Failed probes (top):
        1  yandex
        1  ozon_h3
 
-Auto-tuning: runs=4 completed=0 cancelled=4 burst_requeues=18
-  best: 
-  applied after tuning: by_tryapochka_v3_optimized (4)
-Monitor degradations: 210 | DNS: {} | updates: {'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1}
+Auto-tuning: runs=7 completed=2 cancelled=5 burst_requeues=18
+  best: flowseal2_general_alt4 (2)
+  applied after tuning: by_tryapochka_v3_optimized (4), flowseal2_general_alt4 (2), by_tryapochka_v3 (1)
+Monitor degradations: 217 | DNS: {} | updates: {'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1, 'v1.7.1': 1}
