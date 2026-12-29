@@ -1,35 +1,39 @@
-ZapTune anonymous analytics — 2026-12-29 02:42 UTC
-window: 14 days | installs total: 2 | active: 2 | events: 260
+ZapTune anonymous analytics — 2026-12-29 10:16 UTC
+window: 14 days | installs total: 3 | active: 3 | events: 310
 
-Versions: 1.7.1 (1), 1.5.3 (1)
-OS: Windows 10 (2)
-Engines: winws2 (30)
-Events (window): monitor_degraded=217, strategy_applied=22, app_start=8, tuning_finished=7, update_started=6
+Versions: 1.7.1 (2), 1.5.3 (1)
+OS: Windows 10 (3)
+Engines: winws2 (46)
+Events (window): monitor_degraded=248, strategy_applied=32, app_start=14, tuning_finished=9, update_started=7
 
 Top applied strategies:
       11  by_tryapochka_v3
        7  by_tryapochka_v3_optimized
+       6  flowseal2_general_simple_fake
+       3  flowseal2_general_alt4
        2  v3_hybrid
-       2  flowseal2_general_alt4
-Apply reasons: startup=8, manual=5, cancel=4, live=3, tune=2
+       2  flowseal2_general_alt13
+       1  flowseal2_general_exp
+Apply reasons: startup=14, manual=7, cancel=5, live=3, tune=3
 
 Failed probes (top):
-     209  yt_video
-      38  youtube
+     213  yt_video
+      42  youtube
+      26  rbx_cf
+      23  stun_sipnet
+      19  discord
+      19  discord_api
       19  googlevideo
-      17  discord
-      17  discord_api
-      16  discord_ws
+      18  discord_ws
       13  ytimg
        2  rbx_h3
        1  roblox
        1  roblox_assets
-       1  rbx_cf
        1  rbx_akamai
        1  yandex
        1  ozon_h3
 
-Auto-tuning: runs=7 completed=2 cancelled=5 burst_requeues=18
-  best: flowseal2_general_alt4 (2)
-  applied after tuning: by_tryapochka_v3_optimized (4), flowseal2_general_alt4 (2), by_tryapochka_v3 (1)
-Monitor degradations: 217 | DNS: {} | updates: {'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1, 'v1.7.1': 1}
+Auto-tuning: runs=9 completed=3 cancelled=6 burst_requeues=50
+  best: flowseal2_general_alt4 (2), flowseal2_general_alt13 (1)
+  applied after tuning: by_tryapochka_v3_optimized (4), flowseal2_general_alt4 (2), by_tryapochka_v3 (1), flowseal2_general_alt13 (1), flowseal2_general_simple_fake (1)
+Monitor degradations: 248 | DNS: {} | updates: {'v1.7.1': 2, 'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1}

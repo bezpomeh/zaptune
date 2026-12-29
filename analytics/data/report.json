@@ -1,13 +1,13 @@
 {
- "generated_at": 1798512170.8613799,
+ "generated_at": 1798539394.4138591,
  "window_days": 14,
- "installs_total": 2,
- "installs_active": 2,
- "events_total": 260,
+ "installs_total": 3,
+ "installs_active": 3,
+ "events_total": 310,
  "versions": [
   {
    "version": "1.7.1",
-   "installs": 1
+   "installs": 2
   },
   {
    "version": "1.5.3",
@@ -17,20 +17,20 @@
  "os": [
   {
    "os": "Windows 10",
-   "installs": 2
+   "installs": 3
   }
  ],
  "event_counts": {
-  "monitor_degraded": 217,
-  "strategy_applied": 22,
-  "app_start": 8,
-  "tuning_finished": 7,
-  "update_started": 6
+  "monitor_degraded": 248,
+  "strategy_applied": 32,
+  "app_start": 14,
+  "tuning_finished": 9,
+  "update_started": 7
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 30
+   "count": 46
   }
  ],
  "applied_strategies": [
@@ -43,45 +43,65 @@
    "count": 7
   },
   {
+   "key": "flowseal2_general_simple_fake",
+   "count": 6
+  },
+  {
+   "key": "flowseal2_general_alt4",
+   "count": 3
+  },
+  {
    "key": "v3_hybrid",
    "count": 2
   },
   {
-   "key": "flowseal2_general_alt4",
+   "key": "flowseal2_general_alt13",
    "count": 2
+  },
+  {
+   "key": "flowseal2_general_exp",
+   "count": 1
   }
  ],
  "apply_reasons": {
-  "startup": 8,
-  "manual": 5,
-  "cancel": 4,
+  "startup": 14,
+  "manual": 7,
+  "cancel": 5,
   "live": 3,
-  "tune": 2
+  "tune": 3
  },
  "failed_probes": [
   {
    "key": "yt_video",
-   "count": 209
+   "count": 213
   },
   {
    "key": "youtube",
-   "count": 38
+   "count": 42
+  },
+  {
+   "key": "rbx_cf",
+   "count": 26
+  },
+  {
+   "key": "stun_sipnet",
+   "count": 23
+  },
+  {
+   "key": "discord",
+   "count": 19
+  },
+  {
+   "key": "discord_api",
+   "count": 19
   },
   {
    "key": "googlevideo",
    "count": 19
   },
   {
-   "key": "discord",
-   "count": 17
-  },
-  {
-   "key": "discord_api",
-   "count": 17
-  },
-  {
    "key": "discord_ws",
-   "count": 16
+   "count": 18
   },
   {
    "key": "ytimg",
@@ -100,10 +120,6 @@
    "count": 1
   },
   {
-   "key": "rbx_cf",
-   "count": 1
-  },
-  {
    "key": "rbx_akamai",
    "count": 1
   },
@@ -117,14 +133,18 @@
   }
  ],
  "tuning": {
-  "runs": 7,
-  "completed": 2,
-  "cancelled": 5,
-  "burst_requeues": 18,
+  "runs": 9,
+  "completed": 3,
+  "cancelled": 6,
+  "burst_requeues": 50,
   "best": [
    {
     "key": "flowseal2_general_alt4",
     "count": 2
+   },
+   {
+    "key": "flowseal2_general_alt13",
+    "count": 1
    }
   ],
   "applied": [
@@ -139,17 +159,25 @@
    {
     "key": "by_tryapochka_v3",
     "count": 1
+   },
+   {
+    "key": "flowseal2_general_alt13",
+    "count": 1
+   },
+   {
+    "key": "flowseal2_general_simple_fake",
+    "count": 1
    }
   ]
  },
- "monitor_degradations": 217,
+ "monitor_degradations": 248,
  "dns": {},
  "update_targets": {
+  "v1.7.1": 2,
   "v1.5.1": 1,
   "v1.5.2": 1,
   "v1.5.3": 1,
   "v1.6.0": 1,
-  "v1.7.0": 1,
-  "v1.7.1": 1
+  "v1.7.0": 1
  }
 }
