@@ -899,13 +899,15 @@
     const doh = d.doh_providers || [];
 
     // select options (перестраиваем только при изменении списка провайдеров)
-    const provSig = JSON.stringify(providers.map((p) => [p.name, p.addresses, p.doh]));
+    const provSig = JSON.stringify(providers.map((p) => [p.name, p.label || "", p.addresses, p.doh]));
     const sel = $("dns-provider");
     if (provSig !== ui.dnsProvSig) {
       ui.dnsProvSig = provSig;
       const cur = sel.value;
-      sel.innerHTML = providers.map((p) =>
-        `<option value="${esc(p.name)}">${esc(p.name)}${p.doh ? " · DoH" : ""} — ${esc((p.addresses || []).join(", "))}</option>`).join("")
+      sel.innerHTML = providers.map((p) => {
+        const addrs = (p.addresses || []).join(", ");
+        return `<option value="${esc(p.name)}">${esc(p.label || p.name)}${p.doh ? " · DoH" : ""}${addrs ? " — " + esc(addrs) : ""}</option>`;
+      }).join("")
         + `<option value="__custom__">Свои серверы…</option>`;
       if (cur && [...sel.options].some((o) => o.value === cur)) sel.value = cur;
     }
@@ -913,29 +915,29 @@
     const rProv = $("dns-provider");
     const rCustom = $("dns-custom");
     const rEnc = $("dns-encrypted");
-    const rAuto = $("dns-auto");
     if (!ui.dnsDirty) {
-      const wantProv = cfg.provider || "OpenDNS";
-      if ([...sel.options].some((o) => o.value === wantProv) && sel.value !== wantProv) sel.value = wantProv;
+      const wantProv = cfg.provider || d.default_provider || "__system__";
+      if (sel.value !== wantProv && [...sel.options].some((o) => o.value === wantProv)) sel.value = wantProv;
       const wantCustom = (cfg.custom_servers || []).join(", ");
       if (document.activeElement !== rCustom) rCustom.value = wantCustom;
       rEnc.checked = !!cfg.encrypted;
     }
-    rAuto.checked = !!cfg.auto_apply;
 
-    const prov = sel.value || cfg.provider;
+    const prov = sel.value || cfg.provider || d.default_provider || "__system__";
+    const isSystem = prov === "__system__";
     const isCustom = prov === "__custom__";
     const dohOk = doh.includes(prov);
     $("dns-custom-wrap").hidden = !isCustom;
     if (!dohOk) rEnc.checked = false;
     rEnc.disabled = !dohOk;
-    const encLabel = !dohOk ? "недоступно для этого провайдера" : rEnc.checked ? "включён (DoH через dnscrypt-proxy)" : "выключен";
+    const encLabel = !dohOk ? (isSystem ? "недоступно для DNS провайдера" : "недоступно для этого провайдера") : rEnc.checked ? "включён (DoH через dnscrypt-proxy)" : "выключен";
     $("dns-encrypted-label").textContent = encLabel;
-    $("dns-auto-label").textContent = rAuto.checked ? "включено" : "выключено";
 
     // адреса выбранного провайдера
     const addrEl = $("dns-addr");
-    if (isCustom) {
+    if (isSystem) {
+      addrEl.innerHTML = "Будет включён <b>автоматический DNS (DHCP)</b> — серверы, которые выдаёт роутер или провайдер.";
+    } else if (isCustom) {
       const list = rCustom.value.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
       addrEl.innerHTML = list.length ? `Будут прописаны серверы: <b>${esc(list.join(", "))}</b>` : "Введите один или несколько IP-адресов DNS-серверов.";
     } else {
@@ -950,17 +952,19 @@
     const dn = d.dnscrypt || {};
     if (dn.running) { tag.className = "tag ok"; tag.textContent = "DoH активен"; }
     else if (d.has_saved) { tag.className = "tag accent"; tag.textContent = "DNS изменён"; }
+    else if (isSystem) { tag.className = "tag"; tag.textContent = "DNS провайдера"; }
     else { tag.className = "tag"; tag.textContent = "не изменялся"; }
 
     const line = $("dns-result");
     if (d.error) { line.className = "status-line bad"; line.textContent = d.error; }
     else if (d.result) { line.className = "status-line " + (/не прошла/.test(d.result) ? "warn" : "ok"); line.textContent = "DNS: " + d.result; }
     else if (!s.status.can_control) { line.className = "status-line warn"; line.textContent = "Нужны права администратора, чтобы менять DNS. Запустите ZapTune от имени администратора (или через ZapTune.exe)."; }
+    else if (isSystem) { line.className = "status-line"; line.textContent = "Выбран DNS провайдера (авто): используются автоматические серверы (DHCP)."; }
+    else if (d.has_saved) { line.className = "status-line"; line.textContent = "Выбранный DNS сохраняется и применяется автоматически после перезагрузки."; }
     else { line.className = "status-line"; line.textContent = "DNS пока не менялся через ZapTune. Текущие серверы адаптеров — справа."; }
 
     $("btn-dns-apply").disabled = !s.status.can_control || !!d.applying || ui.dnsBusy;
     $("btn-dns-apply").textContent = (d.applying || ui.dnsBusy) ? "Применяю…" : (rEnc.checked ? "Применить DoH" : "Применить DNS");
-    $("btn-dns-restore").disabled = !s.status.can_control || !d.has_saved || !!d.applying || ui.dnsBusy;
     $("btn-dns-refresh").disabled = !!d.applying;
 
     // адаптеры
@@ -1523,10 +1527,6 @@
     $("dns-provider").addEventListener("change", () => { ui.dnsDirty = true; });
     $("dns-custom").addEventListener("input", () => { ui.dnsDirty = true; });
     $("dns-encrypted").addEventListener("change", () => { ui.dnsDirty = true; });
-    $("dns-auto").addEventListener("change", async (e) => {
-      await api("/api/dns/config", { auto_apply: e.target.checked });
-      refresh(true);
-    });
     $("btn-dns-refresh").addEventListener("click", async () => {
       const j = await api("/api/dns/refresh");
       if (j.ok) toast("DNS-адаптеры обновлены");
@@ -1544,16 +1544,13 @@
         provider: prov, custom_servers: custom, encrypted: enc,
       });
       ui.dnsBusy = false;
-      if (j.ok) { ui.dnsDirty = false; toast(enc ? "Шифрованный DNS (DoH) применён и сохранён — будет применяться при запуске" : "DNS применён и сохранён — будет применяться при запуске", "ok"); }
-      refresh(true);
-    });
-    $("btn-dns-restore").addEventListener("click", async () => {
-      if (!confirm("Вернуть прежние настройки DNS для всех изменённых адаптеров?")) return;
-      ui.dnsBusy = true;
-      if (ui.snap) renderDns(ui.snap);
-      const j = await api("/api/dns/restore");
-      ui.dnsBusy = false;
-      if (j.ok) { ui.dnsDirty = false; toast("Прежние DNS восстановлены", "ok"); }
+      if (j.ok) {
+        ui.dnsDirty = false;
+        const msg = prov === "__system__"
+          ? "DNS провайдера (авто) применён и сохранён"
+          : (enc ? "Шифрованный DNS (DoH) применён и сохранён — будет применяться автоматически" : "DNS применён и сохранён — будет применяться автоматически");
+        toast(msg, "ok");
+      }
       refresh(true);
     });
 

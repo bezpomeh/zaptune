@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.7.2"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -2749,15 +2749,15 @@ class Engine:
         self._persist()
 
     def _dns_watch_loop(self):
-        """Следит, чтобы сохранённый DNS был реально применён (после перезагрузки, смены сети, сброса DNS
-        Windows/VPN, падения dnscrypt-proxy) и применяет его снова. Работает только при auto_apply."""
+        """Следит, чтобы выбранный DNS был реально применён (после перезагрузки, смены сети, сброса DNS
+        Windows/VPN, падения dnscrypt-proxy) и применяет его снова. Режим «DNS провайдера (авто)» не трогает."""
         last_sig = None
         last_check = 0.0
         while not self._stop.wait(5.0):
             try:
                 if self.simulate or not self.allow_control:
                     continue
-                if not bool(self.dns.config.get("auto_apply")):
+                if not self.dns.managed():
                     last_sig = None
                     continue
                 if self.dns.applying:
@@ -2800,7 +2800,7 @@ class Engine:
         except Exception as e:
             self.add_log("warn", f"Автозапуск Telegram-прокси не удался: {e}")
         try:
-            if self.dns.config.get("auto_apply"):
+            if self.dns.managed():
                 self.dns.ensure_applied()
         except Exception as e:
             self.add_log("warn", f"Автоприменение DNS не удалось: {e}")
@@ -2866,7 +2866,7 @@ class Engine:
             pass
         try:
             # Шифрованный DNS не переживёт остановку dnscrypt-proxy — возвращаем прежние DNS,
-            # чтобы не оставить систему без разрешения имён. Настройки (provider/encrypted/auto_apply)
+            # чтобы не оставить систему без разрешения имён. Настройки (provider/encrypted)
             # при этом сохраняются: при следующем запуске ZapTune (в т.ч. после перезагрузки) DNS
             # применится снова.
             if (not self.simulate and self.dns.config.get("encrypted")

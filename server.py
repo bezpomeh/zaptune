@@ -278,8 +278,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": ok, "error": err})
                 return
             if path == "/api/dns/apply":
-                if "auto_apply" in body:
-                    eng.dns.update_config({"auto_apply": bool(body.get("auto_apply"))})
                 ok, err = eng.dns.apply_dns(
                     provider=body.get("provider"),
                     custom_servers=body.get("custom_servers"),

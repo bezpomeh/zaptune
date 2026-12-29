@@ -22,16 +22,38 @@ import threading
 import time
 from pathlib import Path
 
-DEFAULT_PROVIDER = "OpenDNS"
+SYSTEM_PROVIDER = "__system__"
+SYSTEM_PROVIDER_LABEL = "DNS провайдера (авто)"
+DEFAULT_PROVIDER = SYSTEM_PROVIDER
 
 # Провайдеры, для которых мы умеем шифрованный режим (DoH через dnscrypt-proxy).
 # provider -> (internal_id, bootstrap_ip, doh_hostname)
 DOH_PROVIDERS = {
     "AdGuard": ("adguard", "94.140.14.14", "dns.adguard-dns.com"),
     "AdGuard Семейный": ("adguard_family", "94.140.14.15", "family.adguard-dns.com"),
+    "Cloudflare": ("cloudflare", "1.1.1.1", "cloudflare-dns.com"),
     "Google DNS": ("google", "8.8.8.8", "dns.google"),
     "Quad9": ("quad9", "9.9.9.9", "dns.quad9.net"),
     "OpenDNS": ("opendns", "208.67.222.222", "doh.opendns.com"),
+}
+
+# Популярные и рабочие DNS-провайдеры, которые показываем в списке (порядок важен).
+# Остальные записи из dns_provider_addresses.json скрыты; если пользователь уже выбрал
+# такого провайдера в старой версии, он остаётся в списке и продолжает работать.
+CURATED_PROVIDERS = [
+    "AdGuard",
+    "AdGuard Семейный",
+    "Cloudflare",
+    "Google DNS",
+    "Quad9",
+    "OpenDNS",
+    "Яндекс DNS",
+    "Comss DNS",
+    "Dns.SB",
+    "Control D",
+]
+EXTRA_PROVIDERS = {
+    "Cloudflare": ["1.1.1.1", "1.0.0.1"],
 }
 
 _CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -145,6 +167,7 @@ class DnsManager:
 
     # ---------- persistence ----------
     def _load(self):
+        changed = False
         try:
             if self.cfg_path.is_file():
                 data = json.loads(self.cfg_path.read_text(encoding="utf-8"))
@@ -156,6 +179,18 @@ class DnsManager:
             pass
         if not isinstance(self.config.get("custom_servers"), list):
             self.config["custom_servers"] = []
+        # автоприменение выбранного DNS всегда включено (переключателя в UI больше нет)
+        if self.config.get("auto_apply") is not True:
+            self.config["auto_apply"] = True
+            changed = True
+        # миграция старых настроек: если DNS через ZapTune ещё не менялся (или был
+        # возвращён кнопкой «Вернуть прежние»), выбором по умолчанию считаем DNS провайдера
+        if (not self.config.get("saved_previous") and not self.config.get("encrypted")
+                and self.config.get("provider") != SYSTEM_PROVIDER):
+            self.config["provider"] = SYSTEM_PROVIDER
+            changed = True
+        if changed:
+            self._save()
 
     def _save(self):
         try:
@@ -170,15 +205,25 @@ class DnsManager:
     def _load_providers(self):
         try:
             data = json.loads(self.providers_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                self.providers = {str(k): [str(x) for x in v if _validate_ip(x)] for k, v in data.items() if isinstance(v, list)}
+            if not isinstance(data, dict):
+                data = {}
         except Exception:
-            self.providers = {}
-        if self.config.get("provider") not in self.providers and self.config.get("provider") != "__custom__":
-            if DEFAULT_PROVIDER in self.providers:
-                self.config["provider"] = DEFAULT_PROVIDER
-            elif self.providers:
-                self.config["provider"] = next(iter(self.providers))
+            data = {}
+        raw = {str(k): [str(x) for x in v if _validate_ip(x)] for k, v in data.items() if isinstance(v, list)}
+        curated = {}
+        for name in CURATED_PROVIDERS:
+            addrs = raw.get(name) or EXTRA_PROVIDERS.get(name) or []
+            addrs = [x for x in addrs if _validate_ip(x)]
+            if addrs:
+                curated[name] = addrs
+        # уже выбранный в старой версии провайдер (даже если он скрыт из общего списка)
+        # оставляем доступным, чтобы его DNS продолжал применяться после обновления
+        cur = self.config.get("provider")
+        if cur and cur not in (SYSTEM_PROVIDER, "__custom__") and cur not in curated and raw.get(cur):
+            curated[cur] = list(raw[cur])
+        self.providers = curated
+        if self.config.get("provider") not in self.providers and self.config.get("provider") not in (SYSTEM_PROVIDER, "__custom__"):
+            self.config["provider"] = DEFAULT_PROVIDER
 
     def reload_providers(self):
         self._load_providers()
@@ -188,13 +233,26 @@ class DnsManager:
         if not isinstance(patch, dict):
             return False, "Некорректные данные"
         with self.lock:
-            if "auto_apply" in patch:
-                self.config["auto_apply"] = bool(patch["auto_apply"])
+            # выбранный DNS всегда сохраняется и применяется автоматически
+            self.config["auto_apply"] = True
             self._save()
         return True, ""
 
     def provider_names(self) -> list:
-        return sorted(self.providers.keys(), key=lambda s: s.lower())
+        return list(self.providers.keys())
+
+    @staticmethod
+    def _provider_label(prov: str) -> str:
+        if prov == SYSTEM_PROVIDER:
+            return SYSTEM_PROVIDER_LABEL
+        if prov == "__custom__":
+            return "свои серверы"
+        return str(prov or "")
+
+    def managed(self) -> bool:
+        """Нужно ли ZapTune автоматически поддерживать выбранный DNS (не режим «DNS провайдера»)."""
+        with self.lock:
+            return self.config.get("provider") != SYSTEM_PROVIDER or bool(self.config.get("encrypted"))
 
     # ---------- adapters ----------
     @staticmethod
@@ -241,9 +299,10 @@ class DnsManager:
             with self.lock:
                 if not self.adapters:
                     enc = bool(self.config.get("encrypted"))
+                    sys_prov = self.config.get("provider") == SYSTEM_PROVIDER and not enc
                     self.adapters = [{
                         "index": 5, "alias": "Ethernet", "description": "Realtek PCIe GbE (симуляция)",
-                        "v4": ["127.0.0.1"] if enc else list(self._plain_servers()),
+                        "v4": ["127.0.0.1"] if enc else (["192.168.0.1"] if sys_prov else list(self._plain_servers())),
                         "v6": ["::1"] if enc else [],
                         "dhcp4": True, "dhcp6": True,
                     }]
@@ -318,6 +377,8 @@ class DnsManager:
     # ---------- plain servers ----------
     def _plain_servers(self) -> list:
         prov = self.config.get("provider")
+        if prov == SYSTEM_PROVIDER:
+            return []
         if prov == "__custom__":
             return [str(x).strip() for x in self.config.get("custom_servers") or [] if _validate_ip(str(x).strip())]
         return list(self.providers.get(prov or "", []))
@@ -481,7 +542,10 @@ cache_max_ttl = 86400
         custom_list, cerr = self._validate_servers(custom)
         if cerr:
             return False, cerr
-        if prov == "__custom__":
+        if prov == SYSTEM_PROVIDER:
+            enc = False
+            plain_servers = []
+        elif prov == "__custom__":
             plain_servers = custom_list
             if not plain_servers and not enc:
                 return False, "Укажите хотя бы один DNS-сервер (IPv4/IPv6)"
@@ -492,24 +556,34 @@ cache_max_ttl = 86400
         if enc and prov not in DOH_PROVIDERS:
             return False, "Шифрованный DNS доступен для провайдеров: " + ", ".join(DOH_PROVIDERS.keys())
 
-        self.log_cb("info", f"DNS: применение {prov if prov != '__custom__' else 'своих серверов'} "
+        self.log_cb("info", f"DNS: применение {self._provider_label(prov)} "
                             f"(шифрованный режим: {'да' if enc else 'нет'})")
         if self.simulate:
-            adapters = [{"index": 5, "alias": "Ethernet", "description": "Realtek PCIe GbE (симуляция)",
-                         "v4": ["127.0.0.1"] if enc else plain_servers[:2], "v6": ["::1"] if enc else [],
-                         "dhcp4": True, "dhcp6": True}]
+            if prov == SYSTEM_PROVIDER:
+                adapters = [{"index": 5, "alias": "Ethernet", "description": "Realtek PCIe GbE (симуляция)",
+                             "v4": ["192.168.0.1"], "v6": [], "dhcp4": True, "dhcp6": True}]
+            else:
+                adapters = [{"index": 5, "alias": "Ethernet", "description": "Realtek PCIe GbE (симуляция)",
+                             "v4": ["127.0.0.1"] if enc else plain_servers[:2], "v6": ["::1"] if enc else [],
+                             "dhcp4": True, "dhcp6": True}]
             with self.lock:
-                if not cfg.get("saved_previous"):
-                    cfg["saved_previous"] = {
-                        "adapters": [{"index": 5, "alias": "Ethernet", "description": "Realtek PCIe GbE (симуляция)",
-                                      "v4": ["208.67.222.222", "208.67.220.220"], "v6": [],
-                                      "dhcp4": True, "dhcp6": True}],
-                        "at": time.time(), "was_encrypted": enc,
-                    }
-                cfg.update({"provider": prov, "custom_servers": custom_list, "encrypted": enc, "auto_apply": True})
+                if prov == SYSTEM_PROVIDER:
+                    cfg.update({"provider": prov, "custom_servers": custom_list, "encrypted": False,
+                                "auto_apply": True, "saved_previous": None})
+                else:
+                    if not cfg.get("saved_previous"):
+                        cfg["saved_previous"] = {
+                            "adapters": [{"index": 5, "alias": "Ethernet", "description": "Realtek PCIe GbE (симуляция)",
+                                          "v4": ["208.67.222.222", "208.67.220.220"], "v6": [],
+                                          "dhcp4": True, "dhcp6": True}],
+                            "at": time.time(), "was_encrypted": enc,
+                        }
+                    cfg.update({"provider": prov, "custom_servers": custom_list, "encrypted": enc, "auto_apply": True})
                 self.adapters = adapters
-                self.dnscrypt_provider = prov if enc else ""
-                self.last_result = ("применено (симуляция): " + ("127.0.0.1 / ::1" if enc else ", ".join(plain_servers)))
+                self.dnscrypt_provider = prov if (enc and prov != SYSTEM_PROVIDER) else ""
+                target = (SYSTEM_PROVIDER_LABEL if prov == SYSTEM_PROVIDER
+                          else ("127.0.0.1 / ::1" if enc else ", ".join(plain_servers)))
+                self.last_result = "применено (симуляция): " + target
                 self._save()
             self.log_cb("ok", "DNS: " + self.last_result)
             return True, ""
@@ -521,6 +595,48 @@ cache_max_ttl = 86400
             return False, f"Не удалось получить список адаптеров: {e}"
         if not adapters:
             return False, "Не найдено активных сетевых адаптеров"
+        # DNS провайдера: вернуть адаптерам автоматический DNS (DHCP)
+        if prov == SYSTEM_PROVIDER:
+            modified = []
+            try:
+                for a in adapters:
+                    alias = a["alias"]
+                    self.log_cb("info", f"DNS: адаптер «{alias}» → DNS провайдера (авто, DHCP)")
+                    rc, out = self._set_adapter(alias, "ipv4", [], dhcp_reset=True)
+                    if rc != 0:
+                        raise RuntimeError(f"netsh ipv4 «{alias}»: {out[:160] or 'код ' + str(rc)}")
+                    modified.append(a)
+                    rc, out = self._set_adapter(alias, "ipv6", [], dhcp_reset=True)
+                    if rc != 0:
+                        # IPv6 на адаптере может быть отключён — для IPv4 это не критично
+                        self.log_cb("warn", f"DNS: не удалось вернуть IPv6-DNS адаптеру «{alias}» на DHCP: {out[:120] or rc}")
+            except Exception as e:  # noqa: BLE001
+                # откат уже изменённых адаптеров
+                for a in modified:
+                    try:
+                        self._set_adapter(a["alias"], "ipv4", a.get("v4") or [], dhcp_reset=bool(a.get("dhcp4")))
+                        self._set_adapter(a["alias"], "ipv6", a.get("v6") or [], dhcp_reset=bool(a.get("dhcp6")))
+                    except Exception:
+                        pass
+                msg = str(e)
+                low = msg.lower()
+                if "повышени" in low or "access is denied" in low or "отказано в доступе" in low or "elevation" in low:
+                    err = "Нужны права администратора для изменения DNS — запустите ZapTune от имени администратора (ZapTune.exe) и повторите."
+                else:
+                    err = f"Не удалось применить DNS: {msg}"
+                self.log_cb("err", "DNS: " + err)
+                return False, err
+            self._stop_dnscrypt(quiet=True)
+            self._clear_cache()
+            ok_res, info = self._probe_resolution()
+            with self.lock:
+                cfg.update({"provider": SYSTEM_PROVIDER, "custom_servers": custom_list, "encrypted": False, "auto_apply": True})
+                cfg["saved_previous"] = None
+                self._save()
+                self.last_result = "DNS провайдера (авто): автоматический DNS (DHCP)" + (
+                    f", проверка {self.last_check_ms} мс" if ok_res else f", проверка не прошла: {info}")
+            self.log_cb("ok" if ok_res else "warn", "DNS: " + self.last_result)
+            return True, ""
         # 2. шифрованный режим: поднять dnscrypt-proxy до переключения адаптеров
         if enc:
             ok, err = self._start_dnscrypt(prov)
@@ -597,20 +713,12 @@ cache_max_ttl = 86400
         return True, ""
 
     def restore_dns(self):
-        with self.lock:
-            if self.applying:
-                return False, "Применение DNS уже выполняется"
-            self.applying = True
-        try:
-            return self._restore_inner(keep_auto=False)
-        finally:
-            with self.lock:
-                self.applying = False
-            self.refresh()
+        """Вернуть DNS провайдера (авто/DHCP) — то же, что выбрать «DNS провайдера (авто)» в списке."""
+        return self.apply_dns(provider=SYSTEM_PROVIDER, encrypted=False)
 
     def restore_on_exit(self):
         """Восстановить прежние DNS при выходе из ZapTune (шифрованный режим), НЕ выключая сохранение:
-        выбранные provider/encrypted/auto_apply остаются в dns.json и применятся при следующем запуске."""
+        выбранные provider/encrypted остаются в dns.json и применятся при следующем запуске."""
         with self.lock:
             if self.applying:
                 return False, "Применение DNS уже выполняется"
@@ -634,7 +742,7 @@ cache_max_ttl = 86400
                 self.dnscrypt_provider = ""
                 if not keep_auto:
                     cfg["encrypted"] = False
-                    cfg["auto_apply"] = False
+                    cfg["provider"] = SYSTEM_PROVIDER
                 cfg["saved_previous"] = None
                 self.last_result = "прежние DNS восстановлены (симуляция)" + (" — настройки сохранены" if keep_auto else "")
                 self._save()
@@ -674,19 +782,19 @@ cache_max_ttl = 86400
             cfg["saved_previous"] = None
             if not keep_auto:
                 cfg["encrypted"] = False
-                cfg["auto_apply"] = False
+                cfg["provider"] = SYSTEM_PROVIDER
             self._save()
             self.last_result = "прежние DNS восстановлены" + (" (настройки сохранены до следующего запуска)" if keep_auto else "")
         self.log_cb("ok", "DNS: " + self.last_result)
         return True, ""
 
     def ensure_applied(self):
-        """Автоприменение при старте ZapTune (если включено в конфиге)."""
+        """Автоприменение сохранённого DNS при старте ZapTune (режим «DNS провайдера» ничего не меняет)."""
         with self.lock:
-            if not self.config.get("auto_apply"):
-                return True, ""
             prov = self.config.get("provider")
             enc = bool(self.config.get("encrypted"))
+        if prov == SYSTEM_PROVIDER and not enc:
+            return True, ""
         if self.simulate:
             return True, ""
         ok, err = self.apply_dns()
@@ -700,6 +808,8 @@ cache_max_ttl = 86400
             prov = self.config.get("provider")
             enc = bool(self.config.get("encrypted"))
             custom = list(self.config.get("custom_servers") or [])
+        if prov == SYSTEM_PROVIDER and not enc:
+            return [], []
         if enc:
             return ["127.0.0.1"], ["::1"]
         if prov == "__custom__":
@@ -715,9 +825,12 @@ cache_max_ttl = 86400
         вернули адаптерам другие DNS, ZapTune применяет сохранённые снова.
         """
         with self.lock:
+            prov = self.config.get("provider")
             enc = bool(self.config.get("encrypted"))
             saved = self.config.get("saved_previous")
             saved_adapters = list((saved or {}).get("adapters") or [])
+        if prov == SYSTEM_PROVIDER and not enc:
+            return True
         if not saved or not saved_adapters:
             return False
         if enc and not self._dnscrypt_alive():
@@ -790,8 +903,12 @@ cache_max_ttl = 86400
                     "auto_apply": bool(cfg.get("auto_apply")),
                 },
                 "has_saved": bool(cfg.get("saved_previous")),
-                "providers": [{"name": n, "addresses": list(self.providers[n]),
-                               "doh": n in DOH_PROVIDERS} for n in self.provider_names()],
+                "default_provider": SYSTEM_PROVIDER,
+                "providers": [
+                    {"name": SYSTEM_PROVIDER, "label": SYSTEM_PROVIDER_LABEL,
+                     "addresses": [], "doh": False, "system": True},
+                ] + [{"name": n, "addresses": list(self.providers[n]),
+                      "doh": n in DOH_PROVIDERS} for n in self.provider_names()],
                 "doh_providers": list(DOH_PROVIDERS.keys()),
                 "adapters": adapters,
                 "dnscrypt": {"running": dnscrypt_running, "provider": self.dnscrypt_provider,

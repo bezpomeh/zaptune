@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.7.1</div>
+      <div class="version" id="version-label">v1.7.2</div>
     </div>
   </aside>
 
@@ -352,7 +352,7 @@
       <div class="grid-2">
         <div class="card pad">
           <div class="card-head">
-            <div><h3>DNS</h3><p class="card-sub">провайдер и режим</p></div>
+            <div><h3>DNS</h3><p class="card-sub">провайдер и режим · выбор сохраняется после перезагрузки</p></div>
             <span class="tag" id="dns-state-tag">—</span>
           </div>
           <div class="form-grid">
@@ -368,15 +368,10 @@
               <label>Шифрованный DNS (DoH)</label>
               <label class="switch inline"><input type="checkbox" id="dns-encrypted"><span class="slider"></span><span class="switch-label" id="dns-encrypted-label">выключен</span></label>
             </div>
-            <div class="field">
-              <label>Применять при запуске и после перезагрузки</label>
-              <label class="switch inline"><input type="checkbox" id="dns-auto"><span class="slider"></span><span class="switch-label" id="dns-auto-label">включено</span></label>
-            </div>
           </div>
           <div class="dns-addr" id="dns-addr">—</div>
           <div class="mon-actions">
             <button class="btn primary" id="btn-dns-apply" type="button">Применить</button>
-            <button class="btn" id="btn-dns-restore" type="button">Вернуть прежние</button>
             <button class="btn" id="btn-dns-refresh" type="button">Обновить</button>
           </div>
           <div class="mon-status"><div class="status-line" id="dns-result"></div></div>
