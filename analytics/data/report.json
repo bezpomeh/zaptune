@@ -1,9 +1,9 @@
 {
- "generated_at": 1798644733.7792778,
+ "generated_at": 1798660112.0059931,
  "window_days": 14,
  "installs_total": 5,
  "installs_active": 5,
- "events_total": 899,
+ "events_total": 967,
  "versions": [
   {
    "version": "1.7.7",
@@ -33,35 +33,35 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 693,
-  "strategy_applied": 103,
-  "tuning_finished": 51,
-  "app_start": 29,
+  "monitor_degraded": 740,
+  "strategy_applied": 116,
+  "tuning_finished": 58,
+  "app_start": 30,
   "update_started": 16,
   "dns_applied": 7
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 103
+   "count": 112
   },
   {
    "key": "orchestrator",
-   "count": 29
+   "count": 34
   }
  ],
  "applied_strategies": [
   {
    "key": "orchestra",
-   "count": 24
+   "count": 29
   },
   {
    "key": "by_tryapochka_v3",
-   "count": 17
+   "count": 18
   },
   {
    "key": "flowseal2_general_alt4",
-   "count": 10
+   "count": 12
   },
   {
    "key": "by_tryapochka_v3_optimized",
@@ -93,6 +93,10 @@
   },
   {
    "key": "community_gaming_game_filter",
+   "count": 3
+  },
+  {
+   "key": "flowseal2_general_exp",
    "count": 2
   },
   {
@@ -104,8 +108,8 @@
    "count": 2
   },
   {
-   "key": "flowseal2_general_exp",
-   "count": 1
+   "key": "community_universal_v5",
+   "count": 2
   },
   {
    "key": "community_ultimate_main_riot_valorant_game_filter",
@@ -136,63 +140,67 @@
    "count": 1
   },
   {
-   "key": "community_universal_v5",
+   "key": "v2",
+   "count": 1
+  },
+  {
+   "key": "flowseal_general_alt7_1_10_3_game_filter",
    "count": 1
   }
  ],
  "apply_reasons": {
-  "tune": 32,
-  "startup": 29,
-  "auto": 16,
-  "manual": 14,
+  "tune": 36,
+  "startup": 30,
+  "auto": 21,
+  "manual": 16,
   "cancel": 5,
-  "mode": 4,
+  "mode": 5,
   "live": 3
  },
  "failed_probes": [
   {
    "key": "rbx_cf",
-   "count": 370
+   "count": 390
   },
   {
    "key": "stun_sipnet",
-   "count": 309
+   "count": 314
   },
   {
    "key": "yt_video",
-   "count": 244
+   "count": 246
   },
   {
    "key": "roblox",
-   "count": 90
+   "count": 115
   },
   {
    "key": "discord",
-   "count": 66
+   "count": 70
   },
   {
    "key": "youtube",
-   "count": 50
+   "count": 52
   },
   {
    "key": "rbx_h3",
-   "count": 38
+   "count": 41
+  },
+  {
+   "key": "discord_api",
+   "count": 35
   },
   {
    "key": "vk",
    "count": 34
   },
   {
-   "key": "discord_api",
-   "count": 31
+   "key": "discord_ws",
+   "count": 32
   },
   {
    "key": "ozon_h3",
    "count": 31
-  },
-  {
-   "key": "discord_ws",
-   "count": 27
   },
   {
    "key": "googlevideo",
@@ -228,8 +236,8 @@
   }
  ],
  "tuning": {
-  "runs": 51,
-  "completed": 43,
+  "runs": 58,
+  "completed": 50,
   "cancelled": 8,
   "burst_requeues": 50,
   "best": [
@@ -239,11 +247,11 @@
    },
    {
     "key": "flowseal2_general_alt4",
-    "count": 8
+    "count": 9
    },
    {
     "key": "flowseal2_general_alt9",
-    "count": 5
+    "count": 7
    },
    {
     "key": "flowseal2_general_alt13",
@@ -255,6 +263,10 @@
    },
    {
     "key": "community_testerskiy_by_ssb",
+    "count": 2
+   },
+   {
+    "key": "v2",
     "count": 2
    },
    {
@@ -288,10 +300,6 @@
    {
     "key": "flowseal_general_alt1_1_10_3_game_filter",
     "count": 1
-   },
-   {
-    "key": "community_default_multisplit_stun_game_filter",
-    "count": 1
    }
   ],
   "applied": [
@@ -301,11 +309,11 @@
    },
    {
     "key": "flowseal2_general_alt4",
-    "count": 8
+    "count": 9
    },
    {
     "key": "flowseal2_general_alt9",
-    "count": 5
+    "count": 7
    },
    {
     "key": "by_tryapochka_v3_optimized",
@@ -332,6 +340,10 @@
     "count": 2
    },
    {
+    "key": "v2",
+    "count": 2
+   },
+   {
     "key": "flowseal2_general_simple_fake",
     "count": 1
    },
@@ -350,14 +362,10 @@
    {
     "key": "community_default_youtube_no_quic_wssize_ramp_game_filter",
     "count": 1
-   },
-   {
-    "key": "hostfakesplit",
-    "count": 1
    }
   ]
  },
- "monitor_degradations": 693,
+ "monitor_degradations": 740,
  "dns": {
   "OpenDNS": 4,
   "__system__": 3
