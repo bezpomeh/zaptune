@@ -10,10 +10,11 @@ tcp_other; внутри профилей — десятки стратегий �
     фиксированное правило из того же рабочего пресета: fake blobs stun_pat, repeats=4,
     первые 8 пакетов. Официальный оркестратор «назначал рабочими» стратегии для discord,
     из-за которых в звонке пинг сначала нормальный, потом 2000 мс и звук пропадает;
-  * Roblox QUIC/HTTP/3 (UDP 443, домены Roblox и *.rbxcdn.com) — pass без десинка и обучения:
-    Roblox Player качает модели/скины/GUI по HTTP/3, а оркестратор выбирал для rbxcdn.com
-    fake-стратегии (fake_tamper_11 и т.п.), из-за чего часть моделек оставалась серой;
-    остальной QUIC и все остальные хосты по-прежнему проходят штатное самообучение;
+  * QUIC/HTTP/3 (UDP 443) НЕ перехватывается WinDivert: из --wf-udp-out/--wf-udp-in убирается
+    порт 443, удаляются quic raw-part (quic_bidirectional) и профиль quic. Даже стратегия pass
+    через перехваченный winws2 QUIC не проходит (rbx_h3/ozon_h3 падали по таймауту, у Roblox
+    часть моделек/скинов оставалась серой). Без перехвата HTTP/3 идёт напрямую (проверено в
+    классическом winws2); заблокированные сайты откатываются на TCP, где работает оркестратор;
   * прочий неизвестный UDP (unknown) — pass: не десинкаем игровой/голосовой UDP вслепую;
   * UDP-порты endpoint'а активного WARP/Amnezia-туннеля исключаются из фильтров WinDivert
     (--wf-udp-out/--wf-udp-in и --wf-raw-part), чтобы перехват winws2 не рвал VPN.
@@ -28,8 +29,9 @@ import shutil
 from pathlib import Path
 
 ORCHESTRA_DIR = "orchestra"
-# профили официального оркестратора, которые заменяются фиксированными правилами ZapTune
-DROP_KEYS = ("discord", "stun")
+# профили официального оркестратора, которые заменяются/убираются в ZapTune:
+# discord/stun — фиксированное правило голоса, quic — QUIC не перехватываем (см. docstring)
+DROP_KEYS = ("discord", "stun", "quic")
 # профили, в которых перебор стратегий отключается (действие pass)
 PASS_KEYS = ("unknown",)
 DATA_FILES = ("whitelist.txt", "hints.tsv", "hints.json", "skip-pass.txt", "site_apps.json",
@@ -141,6 +143,27 @@ def _split_lua_value(value: str) -> list:
 
 
 _PATH_KEYS = ("events", "db", "home_ipset", "closed_ips", "hints", "skip_pass")
+
+
+def _exclude_quic_capture(args: list) -> list:
+    """Убрать UDP 443 (QUIC/HTTP3) из захвата WinDivert: порт 443 из --wf-udp-out/--wf-udp-in
+    и raw-part-фильтры quic (иначе HTTP/3 к Roblox/Ozon ломается даже при стратегии pass)."""
+    out = []
+    for raw in args:
+        s = str(raw).strip()
+        low = s.lower()
+        if low.startswith(("--wf-raw-part=", "--wf-raw=")) and "quic" in low:
+            continue
+        for pref in ("--wf-udp-out=", "--wf-udp-in="):
+            if low.startswith(pref):
+                spec = s[len(pref):]
+                if not spec.startswith("~"):
+                    import orch as _orch
+                    spec = _orch._subtract_port_from_spec(spec, 443)
+                s = pref + spec
+                break
+        out.append(s if s.startswith("--wf-udp") else raw)
+    return out
 
 
 def validate_structure(args: list) -> str:
@@ -275,7 +298,9 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
     head = first[:idx]
     profiles = ([first[idx:]] if idx < len(first) else []) + [b for b in blocks[1:]]
 
-    out = list(head)
+    # QUIC/HTTP/3 не перехватываем (как и в классическом winws2): иначе даже pass через winws2
+    # ломает загрузку моделей Roblox по HTTP/3 и Ozon по HTTP/3 (rbx_h3/ozon_h3 — таймауты)
+    out = _exclude_quic_capture(list(head))
     # 3) фиксированные исправленные профили — первыми (первый подходящий профиль побеждает).
     # ВАЖНО: первый профиль в @-конфиге winws2 — это секция глобальных опций до первого «--new».
     # Если между глобальными опциями и первым профилем поставить «--new», winws2 увидит профиль
@@ -288,24 +313,10 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
     while voice and voice[0].strip() == "--new":
         voice.pop(0)
     out.extend(voice)
-    # Roblox QUIC/HTTP/3 — pass ПЕРЕД профилем quic: ассеты и модели Roblox не десинкаем
-    try:
-        import orch as _orch
-        roblox_quic = [
-            "--new",
-            "--name=ZapTune_Roblox_QUIC_Pass",
-            "--filter-l7=quic",
-            "--filter-udp=443",
-            "--hostlist-domains=" + ",".join(_orch.ROBLOX_DOMAINS),
-            "--lua-desync=pass",
-        ]
-        out.extend(roblox_quic)
-    except Exception:
-        pass
     for b in profiles:
         key = _extract_key(b)
         if key in DROP_KEYS:
-            continue  # заменён фиксированным VOICE_PROFILE
+            continue  # discord/stun заменены VOICE_PROFILE; quic не перехватываем
         if key in PASS_KEYS:
             kept = [l for l in b if l.strip() and not l.strip().startswith("--lua-desync=")]
             kept.append("--lua-desync=pass")

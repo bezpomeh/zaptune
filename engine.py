@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.7.3"
+APP_VERSION = "1.7.4"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -3639,6 +3639,76 @@ class Engine:
                                  -float(r.get("score") or 0)))
         return done[0]["id"]
 
+    def _orchestra_forget_failed_hosts(self, probes=None) -> list:
+        """Перед перезапуском оркестратора сбросить закрепление стратегий для хостов, чьи проверки
+        сейчас провалились: убрать host_lock, добавить неудачную стратегию в user_block (чтобы
+        оркестратор не выбрал её снова для этого хоста) и очистить host_stat хоста для переобучения.
+        Иначе закреплённая стратегия (например, discord.com → fake_md5sig_fake_tls с обрезанной
+        загрузкой сайта) навсегда остаётся «рабочей», несмотря на реальный провал проверки."""
+        db = DATA_DIR / "orchestra" / "orchestra.sqlite"
+        if not db.is_file():
+            return []
+        # проба -> (хост, пулы оркестратора, которые она проверяет): H3-пробы не должны сбрасывать
+        # TLS-закрепление Roblox (pass для rbxcdn.com), а TCP-пробы не трогают QUIC-базу
+        host_pools: dict = {}
+        for p in (probes if probes is not None else (self.state["monitor"].get("probes") or [])):
+            if p.get("ok"):
+                continue
+            h = str(p.get("host") or "").strip().lower().rstrip(".")
+            if not h:
+                u = str(p.get("url") or "")
+                if u:
+                    try:
+                        h = (urlsplit(u).hostname or "").lower().rstrip(".")
+                    except Exception:
+                        h = ""
+            if not h:
+                continue
+            typ = str(p.get("type") or "").lower()
+            if typ in ("h3", "h3site"):
+                pools = {"quic"}
+            elif typ == "stun":
+                pools = {"stun", "discord", "unknown"}
+            else:
+                pools = {"tls", "http", "tcp_other"}
+            host_pools.setdefault(h, set()).update(pools)
+        if not host_pools:
+            return []
+
+        def matches(db_host: str, pool: str) -> bool:
+            h = str(db_host or "").strip().lower().rstrip(".")
+            if not h:
+                return False
+            return any(pool in pools and (fh == h or fh.endswith("." + h))
+                       for fh, pools in host_pools.items())
+
+        changed = []
+        try:
+            import sqlite3
+            con = sqlite3.connect(str(db), timeout=5.0)
+            try:
+                cur = con.cursor()
+                for pool, host, sid in cur.execute("SELECT pool, host, id FROM host_lock").fetchall():
+                    if not matches(host, pool):
+                        continue
+                    cur.execute("DELETE FROM host_lock WHERE pool=? AND host=?", (pool, host))
+                    cur.execute("INSERT OR IGNORE INTO user_block(pool, host, id) VALUES(?,?,?)",
+                                (pool, host, sid))
+                    cur.execute("DELETE FROM host_stat WHERE pool=? AND host=?", (pool, host))
+                    changed.append(f"{host} [{pool}] {sid}")
+                for pool, host in cur.execute("SELECT DISTINCT pool, host FROM host_stat").fetchall():
+                    if matches(host, pool):
+                        cur.execute("DELETE FROM host_stat WHERE pool=? AND host=?", (pool, host))
+                        entry = f"{host} [{pool}]"
+                        if not any(c.startswith(entry + " ") for c in changed):
+                            changed.append(entry)
+                con.commit()
+            finally:
+                con.close()
+        except Exception as e:  # noqa: BLE001
+            self.add_log("warn", f"Оркестратор: не удалось сбросить закрепление хостов: {e}")
+        return changed
+
     def _apply_official_orchestra(self, reason: str = "manual", baseline=None):
         """Запустить официальный оркестратор Zapret (winws2 @data/orchestra/orchestra.runtime.txt)."""
         tdir = self._orchestra_template_dir()
@@ -3652,11 +3722,19 @@ class Engine:
                 return False, err or "ошибка генерации orchestra runtime"
         except Exception as e:  # noqa: BLE001
             return False, f"ошибка сборки orchestra runtime: {e}"
+        forgot = []
         if not self.simulate:
             with self._engine_lock:
                 if self.winws.official_gui_running():
                     self.winws.kill_official()
                     self.add_log("warn", "Zapret GUI закрыт, чтобы не конфликтовать за winws2")
+                if reason == "auto":
+                    # останавливаем старый winws2, чтобы безопасно поправить базу обучения оркестратора
+                    try:
+                        self.winws.kill_winws()
+                    except Exception:
+                        pass
+                    forgot = self._orchestra_forget_failed_hosts()
                 ok, err = self.winws.start_orchestra(cfg)
             if not ok:
                 self.add_log("err", f"Не удалось запустить оркестратор: {err[:200]}")
@@ -3664,6 +3742,13 @@ class Engine:
             threading.Thread(target=self._maybe_start_tgproxy, args=("auto",), daemon=True).start()
         else:
             self.winws.start_orchestra(cfg)
+        if forgot:
+            self.add_log("warn", "Оркестратор: сброшено закрепление для переобучения — "
+                                 + ", ".join(forgot[:5]) + ("…" if len(forgot) > 5 else ""))
+            try:
+                self._orch_journal("forget", hosts=forgot[:8])
+            except Exception:
+                pass
         if baseline is None:
             best = self._best_tuned_candidate()
             if best:
@@ -3673,16 +3758,9 @@ class Engine:
                             baseline = r["score"]
                             break
         with self.lock:
-            prev_active = self.state["status"].get("active_id")
-            if reason in ("startup", "vpn", "cancel") and prev_active == "orchestra":
-                accepted = list(self.state["monitor"].get("accepted_fail_ids") or [])
-            elif reason == "auto":
-                # автоматический перезапуск: те провалы, что есть прямо сейчас, считаем уже принятыми,
-                # чтобы не перезапускать оркестратор по кругу из-за сервиса, который не работает ни у кого
-                accepted = sorted({p["id"] for p in (self.state["monitor"].get("probes") or [])
-                                   if not p.get("ok") and p.get("id") in QUICK_IDS})
-            else:
-                accepted = []
+            # для оркестратора «принятые» провалы не скрывают реальные сбои: критичные проверки
+            # (Discord, Roblox, YouTube и т.д.) всегда считаются деградацией и ведут к переобучению
+            accepted = []
             self.state["status"]["active_id"] = "orchestra"
             self.state["status"]["engine_off"] = False
             self.state["status"]["mode"] = "monitoring" if self.state["settings"]["monitor_enabled"] else "idle"
@@ -4718,6 +4796,15 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                 # провалы, уже принятые для активной стратегии (сервис не работает ни под одной стратегией —
                 # см. accepted_fail_ids), не считаем новой деградацией: иначе переподбор шёл бы по кругу
                 accepted = set(mon.get("accepted_fail_ids") or [])
+                # в режиме оркестратора критичные провалы никогда не «принимаем»: если Discord/YouTube/
+                # Roblox реально не работают, оркестратор не должен помечать канал рабочим и молчать —
+                # он перепроверит, сбросит закрепление проблемного хоста и переобучится
+                if settings.get("engine_mode") == "orchestrator" and accepted:
+                    crit_ids = {p.get("id") for p in QUICK_PROBES if p.get("critical")}
+                    drop = accepted & crit_ids
+                    if drop:
+                        accepted -= drop
+                        mon["accepted_fail_ids"] = sorted(accepted)
                 # проба снова прошла — сервис работает, снимаем с неё статус «принятого провала»:
                 # если она сломается позже, это уже новая деградация
                 passed_now = {p.get("id") for p in probes if p.get("ok")}
@@ -4753,6 +4840,8 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                 if bad:
                     mon["consecutive_bad"] += 1
                     mon["degraded_reason"] = "; ".join(bad_reasons)
+                    # провал реальный — не показываем «канал в норме», даже если что-то попало в accepted
+                    self.state["orchestrator"]["locked"] = False
                 else:
                     mon["consecutive_bad"] = 0
                     mon["degraded_reason"] = ""
@@ -4767,7 +4856,9 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                 cooldown_ok = time.time() >= mon.get("cooldown_until", 0)
                 orch_mode = settings.get("engine_mode") == "orchestrator"
                 # Хорошая проверка после сбоя — снимаем подозрение, фиксируем «канал в норме»
-                if (orch_mode and not bad and self.state["orchestrator"].get("active")
+                # (только если реально нет провалов критичных/обычных проверок)
+                if (orch_mode and not bad and not sc.get("crit_fail") and not sc.get("normal_fail")
+                        and self.state["orchestrator"].get("active")
                         and not self.state["orchestrator"].get("locked")):
                     self.state["orchestrator"]["locked"] = True
                     self._orch_journal("locked", id=active, score=sc["score"])

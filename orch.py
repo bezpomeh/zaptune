@@ -37,9 +37,9 @@ _cache_lock = threading.Lock()
 _hostlist_cache: dict = {}
 _ipset_cache: dict = {}
 
-# Домены Roblox: сайт/API, CDN ассетов и скинов (*.rbxcdn.com). В оркестраторе HTTP/3 (QUIC)
-# к ним нельзя десинкать: Roblox Player качает модели/скины/GUI по UDP 443, и fake-стратегии
-# ломают загрузку (часть моделек остаётся серой). В РФ Roblox не блокируется — пропускаем как есть.
+# Домены Roblox: сайт/API, CDN ассетов и скинов (*.rbxcdn.com). Roblox Player качает модели,
+# скины и GUI по HTTP/3 (QUIC): в оркестраторе QUIC не перехватывается, а для правил для сайтов
+# на *.rbxcdn.com дополнительно проверяется HTTP/3 (иначе TCP-проба зелёная, а модели серые).
 ROBLOX_DOMAINS = (
     "roblox.com", "robloxlabs.com", "robloxapp.com", "roblox.org", "roblox.net",
     "rbxcdn.com", "rbxcdn.biz", "rbxcdn.cc", "rbxcdn.co", "rbxcdn.dev",

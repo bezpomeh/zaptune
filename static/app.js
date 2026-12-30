@@ -616,6 +616,7 @@
       case "disable": return "Оркестратор выключен (режим winws2)";
       case "orch_start": return `Оркестратор запущен (${e.reason || ""})${e.vpn_ports && e.vpn_ports.length ? " · UDP-порты VPN " + e.vpn_ports.join(", ") + " не перехватываются" : ""}`;
       case "orch_restart": return `Сбой подтверждён — перезапуск оркестратора: ${e.reason || ""}`;
+      case "forget": return `Оркестратор: сброшено закрепление для переобучения — ${(e.hosts || []).join(", ")}`;
       case "voice_defer": return `Идёт звонок Discord — перезапуск оркестратора отложен (${e.reason || ""})`;
       case "pool": return `Пул обновлён (${e.reason || ""}): ${(e.items || []).map((id) => candName(s, id)).join(", ")}`;
       case "active": return `Активная стратегия: «${e.name || candName(s, e.id)}» (${e.reason || ""})${e.score != null ? " · оценка " + Math.round(e.score) : ""}`;
@@ -671,9 +672,15 @@
     const o = s.orchestrator || {};
     const mode = s.settings.engine_mode || "winws2";
     const on = mode === "orchestrator";
+    const lastRes = (s.monitor && s.monitor.last_result) || {};
+    const failedProbes = ((s.monitor && s.monitor.probes) || [])
+      .filter((p) => !p.ok && (p.critical || p.category === "normal"));
+    const hasFails = failedProbes.length > 0 || Number(lastRes.crit_fail || 0) > 0 || Number(lastRes.normal_fail || 0) > 0;
+    const failNames = failedProbes.slice(0, 3).map((p) => p.name || p.id);
     const tag = $("orch-tag");
     if (!on) { tag.className = "tag"; tag.textContent = "выключен · winws2"; }
     else if (!s.status.active_id || s.status.active_id !== "orchestra") { tag.className = "tag warn"; tag.textContent = "не запущен"; }
+    else if (hasFails) { tag.className = "tag bad"; tag.textContent = "есть сбои"; }
     else if (o.locked) { tag.className = "tag ok"; tag.textContent = "канал в норме"; }
     else { tag.className = "tag accent"; tag.textContent = "активен"; }
     const line = $("orch-status");
@@ -683,12 +690,15 @@
     } else if (!s.status.active_id || s.status.active_id !== "orchestra") {
       line.className = "status-line warn";
       line.textContent = "Оркестратор включён, но ещё не запущен — нажмите «Запустить движок» или примените любую стратегию.";
+    } else if (hasFails) {
+      line.className = "status-line warn";
+      line.textContent = `Оркестратор работает, но проверки не проходят: ${failNames.join(", ") || "есть сбои"}. Канал не считается рабочим; при подтверждённом сбое оркестратор перезапустится и сбросит закрепление проблемного хоста для переобучения.`;
     } else if (o.locked) {
       line.className = "status-line ok";
       line.textContent = "Оркестратор работает: канал в норме. При подтверждённом сбое он перезапускается автоматически (не чаще раза в 5 минут).";
     } else {
       line.className = "status-line";
-      line.textContent = "Оркестратор работает: для каждого соединения стратегия подбирается на ходу — отдельно для TLS, HTTP, QUIC, WireGuard, MTPROTO, DNS и TCP. Голос Discord и Roblox идут по проверенным правилам, UDP-порты VPN не перехватываются.";
+      line.textContent = "Оркестратор работает: для каждого соединения стратегия подбирается на ходу — отдельно для TLS, HTTP, WireGuard, MTPROTO, DNS и TCP. Голос Discord/STUN идёт по проверенному правилу, QUIC/HTTP/3 не перехватывается, UDP-порты VPN исключены.";
     }
     const pool = o.pool || [];
     const poolEl = $("orch-pool");
