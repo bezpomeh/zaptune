@@ -1,16 +1,12 @@
 {
- "generated_at": 1798632339.1503077,
+ "generated_at": 1798644733.7792778,
  "window_days": 14,
  "installs_total": 5,
  "installs_active": 5,
- "events_total": 817,
+ "events_total": 899,
  "versions": [
   {
-   "version": "1.7.2",
-   "installs": 2
-  },
-  {
-   "version": "1.7.3",
+   "version": "1.7.7",
    "installs": 1
   },
   {
@@ -19,6 +15,14 @@
   },
   {
    "version": "1.5.3",
+   "installs": 1
+  },
+  {
+   "version": "1.7.6",
+   "installs": 1
+  },
+  {
+   "version": "1.7.2",
    "installs": 1
   }
  ],
@@ -29,34 +33,34 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 648,
-  "strategy_applied": 83,
-  "tuning_finished": 48,
-  "app_start": 22,
-  "update_started": 10,
-  "dns_applied": 6
+  "monitor_degraded": 693,
+  "strategy_applied": 103,
+  "tuning_finished": 51,
+  "app_start": 29,
+  "update_started": 16,
+  "dns_applied": 7
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 94
+   "count": 103
   },
   {
    "key": "orchestrator",
-   "count": 11
+   "count": 29
   }
  ],
  "applied_strategies": [
+  {
+   "key": "orchestra",
+   "count": 24
+  },
   {
    "key": "by_tryapochka_v3",
    "count": 17
   },
   {
    "key": "flowseal2_general_alt4",
-   "count": 10
-  },
-  {
-   "key": "orchestra",
    "count": 10
   },
   {
@@ -72,16 +76,20 @@
    "count": 6
   },
   {
+   "key": "v3_hybrid",
+   "count": 5
+  },
+  {
    "key": "community_general_alt_game_filter",
    "count": 4
   },
   {
-   "key": "v3_hybrid",
-   "count": 3
+   "key": "flowseal2_general_alt14",
+   "count": 4
   },
   {
    "key": "flowseal2_general_alt9",
-   "count": 3
+   "count": 4
   },
   {
    "key": "community_gaming_game_filter",
@@ -105,10 +113,6 @@
   },
   {
    "key": "flowseal2_general_alt11",
-   "count": 1
-  },
-  {
-   "key": "flowseal2_general_alt14",
    "count": 1
   },
   {
@@ -137,18 +141,18 @@
   }
  ],
  "apply_reasons": {
-  "tune": 31,
-  "startup": 22,
-  "manual": 13,
-  "auto": 8,
+  "tune": 32,
+  "startup": 29,
+  "auto": 16,
+  "manual": 14,
   "cancel": 5,
-  "live": 3,
-  "mode": 1
+  "mode": 4,
+  "live": 3
  },
  "failed_probes": [
   {
    "key": "rbx_cf",
-   "count": 358
+   "count": 370
   },
   {
    "key": "stun_sipnet",
@@ -156,73 +160,77 @@
   },
   {
    "key": "yt_video",
-   "count": 239
+   "count": 244
   },
   {
    "key": "roblox",
-   "count": 83
-  },
-  {
-   "key": "youtube",
-   "count": 49
+   "count": 90
   },
   {
    "key": "discord",
-   "count": 45
+   "count": 66
+  },
+  {
+   "key": "youtube",
+   "count": 50
   },
   {
    "key": "rbx_h3",
-   "count": 30
+   "count": 38
+  },
+  {
+   "key": "vk",
+   "count": 34
   },
   {
    "key": "discord_api",
-   "count": 26
+   "count": 31
   },
   {
    "key": "ozon_h3",
-   "count": 24
+   "count": 31
   },
   {
    "key": "discord_ws",
-   "count": 23
+   "count": 27
   },
   {
    "key": "googlevideo",
    "count": 20
   },
   {
-   "key": "vk",
-   "count": 19
-  },
-  {
    "key": "ytimg",
-   "count": 13
+   "count": 14
   },
   {
    "key": "roblox_assets",
-   "count": 7
+   "count": 9
+  },
+  {
+   "key": "rbx_akamai",
+   "count": 6
   },
   {
    "key": "github",
    "count": 5
   },
   {
-   "key": "rbx_akamai",
-   "count": 3
+   "key": "steam",
+   "count": 2
   },
   {
    "key": "yandex",
    "count": 1
   },
   {
-   "key": "steam",
+   "key": "wot_site",
    "count": 1
   }
  ],
  "tuning": {
-  "runs": 48,
-  "completed": 41,
-  "cancelled": 7,
+  "runs": 51,
+  "completed": 43,
+  "cancelled": 8,
   "burst_requeues": 50,
   "best": [
    {
@@ -234,15 +242,15 @@
     "count": 8
    },
    {
+    "key": "flowseal2_general_alt9",
+    "count": 5
+   },
+   {
     "key": "flowseal2_general_alt13",
     "count": 3
    },
    {
     "key": "community_gaming_game_filter",
-    "count": 3
-   },
-   {
-    "key": "flowseal2_general_alt9",
     "count": 3
    },
    {
@@ -296,6 +304,10 @@
     "count": 8
    },
    {
+    "key": "flowseal2_general_alt9",
+    "count": 5
+   },
+   {
     "key": "by_tryapochka_v3_optimized",
     "count": 4
    },
@@ -308,11 +320,11 @@
     "count": 3
    },
    {
-    "key": "flowseal2_general_alt9",
-    "count": 3
+    "key": "by_tryapochka_v3",
+    "count": 2
    },
    {
-    "key": "by_tryapochka_v3",
+    "key": "v3_hybrid",
     "count": 2
    },
    {
@@ -332,10 +344,6 @@
     "count": 1
    },
    {
-    "key": "v3_hybrid",
-    "count": 1
-   },
-   {
     "key": "flowseal2_general_alt14",
     "count": 1
    },
@@ -349,19 +357,23 @@
    }
   ]
  },
- "monitor_degradations": 648,
+ "monitor_degradations": 693,
  "dns": {
-  "__system__": 3,
-  "OpenDNS": 3
+  "OpenDNS": 4,
+  "__system__": 3
  },
  "update_targets": {
   "v1.7.1": 2,
   "v1.7.2": 2,
+  "v1.7.5": 2,
+  "v1.7.6": 2,
   "v1.5.1": 1,
   "v1.5.2": 1,
   "v1.5.3": 1,
   "v1.6.0": 1,
   "v1.7.0": 1,
-  "v1.7.3": 1
+  "v1.7.3": 1,
+  "v1.7.4": 1,
+  "v1.7.7": 1
  }
 }

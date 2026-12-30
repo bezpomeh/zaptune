@@ -1,57 +1,58 @@
-ZapTune anonymous analytics — 2026-12-30 12:05 UTC
-window: 14 days | installs total: 5 | active: 5 | events: 817
+ZapTune anonymous analytics — 2026-12-30 15:32 UTC
+window: 14 days | installs total: 5 | active: 5 | events: 899
 
-Versions: 1.7.2 (2), 1.7.3 (1), 1.7.1 (1), 1.5.3 (1)
+Versions: 1.7.7 (1), 1.7.1 (1), 1.5.3 (1), 1.7.6 (1), 1.7.2 (1)
 OS: Windows 10 (5)
-Engines: winws2 (94), orchestrator (11)
-Events (window): monitor_degraded=648, strategy_applied=83, tuning_finished=48, app_start=22, update_started=10, dns_applied=6
+Engines: winws2 (103), orchestrator (29)
+Events (window): monitor_degraded=693, strategy_applied=103, tuning_finished=51, app_start=29, update_started=16, dns_applied=7
 
 Top applied strategies:
+      24  orchestra
       17  by_tryapochka_v3
       10  flowseal2_general_alt4
-      10  orchestra
        7  by_tryapochka_v3_optimized
        7  flowseal2_general_alt13
        6  flowseal2_general_simple_fake
+       5  v3_hybrid
        4  community_general_alt_game_filter
-       3  v3_hybrid
-       3  flowseal2_general_alt9
+       4  flowseal2_general_alt14
+       4  flowseal2_general_alt9
        2  community_gaming_game_filter
        2  community_testerskiy_by_ssb
        2  community_default_multisplit_stun_game_filter
        1  flowseal2_general_exp
        1  community_ultimate_main_riot_valorant_game_filter
        1  flowseal2_general_alt11
-       1  flowseal2_general_alt14
        1  community_default_youtube_no_quic_wssize_ramp_game_filter
        1  hostfakesplit
        1  community_general_simple_fake_alt2_game_filter
        1  flowseal2_general_fake_tls_auto_alt
        1  flowseal_general_alt1_1_10_3_game_filter
        1  community_universal_v5
-Apply reasons: tune=31, startup=22, manual=13, auto=8, cancel=5, live=3, mode=1
+Apply reasons: tune=32, startup=29, auto=16, manual=14, cancel=5, mode=4, live=3
 
 Failed probes (top):
-     358  rbx_cf
+     370  rbx_cf
      309  stun_sipnet
-     239  yt_video
-      83  roblox
-      49  youtube
-      45  discord
-      30  rbx_h3
-      26  discord_api
-      24  ozon_h3
-      23  discord_ws
+     244  yt_video
+      90  roblox
+      66  discord
+      50  youtube
+      38  rbx_h3
+      34  vk
+      31  discord_api
+      31  ozon_h3
+      27  discord_ws
       20  googlevideo
-      19  vk
-      13  ytimg
-       7  roblox_assets
+      14  ytimg
+       9  roblox_assets
+       6  rbx_akamai
        5  github
-       3  rbx_akamai
+       2  steam
        1  yandex
-       1  steam
+       1  wot_site
 
-Auto-tuning: runs=48 completed=41 cancelled=7 burst_requeues=50
-  best: community_general_alt_game_filter (11), flowseal2_general_alt4 (8), flowseal2_general_alt13 (3), community_gaming_game_filter (3), flowseal2_general_alt9 (3), community_testerskiy_by_ssb (2), community_ultimate_main_riot_valorant_game_filter (1), flowseal2_general_alt11 (1), flowseal2_general_alt14 (1), community_default_youtube_no_quic_wssize_ramp_game_filter (1)
-  applied after tuning: community_general_alt_game_filter (11), flowseal2_general_alt4 (8), by_tryapochka_v3_optimized (4), flowseal2_general_alt13 (3), community_gaming_game_filter (3), flowseal2_general_alt9 (3), by_tryapochka_v3 (2), community_testerskiy_by_ssb (2), flowseal2_general_simple_fake (1), community_ultimate_main_riot_valorant_game_filter (1)
-Monitor degradations: 648 | DNS: {'__system__': 3, 'OpenDNS': 3} | updates: {'v1.7.1': 2, 'v1.7.2': 2, 'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1, 'v1.7.3': 1}
+Auto-tuning: runs=51 completed=43 cancelled=8 burst_requeues=50
+  best: community_general_alt_game_filter (11), flowseal2_general_alt4 (8), flowseal2_general_alt9 (5), flowseal2_general_alt13 (3), community_gaming_game_filter (3), community_testerskiy_by_ssb (2), community_ultimate_main_riot_valorant_game_filter (1), flowseal2_general_alt11 (1), flowseal2_general_alt14 (1), community_default_youtube_no_quic_wssize_ramp_game_filter (1)
+  applied after tuning: community_general_alt_game_filter (11), flowseal2_general_alt4 (8), flowseal2_general_alt9 (5), by_tryapochka_v3_optimized (4), flowseal2_general_alt13 (3), community_gaming_game_filter (3), by_tryapochka_v3 (2), v3_hybrid (2), community_testerskiy_by_ssb (2), flowseal2_general_simple_fake (1)
+Monitor degradations: 693 | DNS: {'OpenDNS': 4, '__system__': 3} | updates: {'v1.7.1': 2, 'v1.7.2': 2, 'v1.7.5': 2, 'v1.7.6': 2, 'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1, 'v1.7.3': 1, 'v1.7.4': 1, 'v1.7.7': 1}
