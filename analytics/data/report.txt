@@ -1,4 +1,4 @@
-ZapTune anonymous analytics — 2026-12-29 23:49 UTC
+ZapTune anonymous analytics — 2026-12-30 04:15 UTC
 window: 14 days | installs total: 5 | active: 5 | events: 730
 
 Versions: 1.7.2 (3), 1.7.1 (1), 1.5.3 (1)
