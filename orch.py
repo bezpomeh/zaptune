@@ -37,6 +37,34 @@ _cache_lock = threading.Lock()
 _hostlist_cache: dict = {}
 _ipset_cache: dict = {}
 
+# Домены Roblox: сайт/API, CDN ассетов и скинов (*.rbxcdn.com). В оркестраторе HTTP/3 (QUIC)
+# к ним нельзя десинкать: Roblox Player качает модели/скины/GUI по UDP 443, и fake-стратегии
+# ломают загрузку (часть моделек остаётся серой). В РФ Roblox не блокируется — пропускаем как есть.
+ROBLOX_DOMAINS = (
+    "roblox.com", "robloxlabs.com", "robloxapp.com", "roblox.org", "roblox.net",
+    "rbxcdn.com", "rbxcdn.biz", "rbxcdn.cc", "rbxcdn.co", "rbxcdn.dev",
+    "rbxcdn.fun", "rbxcdn.gg", "rbxcdn.io", "rbxcdn.me", "rbxcdn.net",
+    "rbxcdn.one", "rbxcdn.online", "rbxcdn.org", "rbxcdn.services", "rbxcdn.site",
+    "rbxcdn.space", "rbxcdn.store", "rbxcdn.tech", "rbxcdn.today", "rbxcdn.tv",
+    "rbxcdn.us", "rbxcdn.work", "rbxcdn.world", "rbxcdn.xyz",
+    "rbx.com", "rbxinfra.net", "rbxlabs.com", "rbxtrk.com",
+    "rblx.com", "rblx.co", "rblx.org", "blox.com",
+)
+ROBLOX_CDN_DOMAINS = tuple(d for d in ROBLOX_DOMAINS if d.startswith("rbxcdn."))
+
+
+def host_in_domains(host: str, domains) -> bool:
+    host = str(host or "").strip().lower().rstrip(".")
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def is_roblox_host(host: str) -> bool:
+    return host_in_domains(host, ROBLOX_DOMAINS)
+
+
+def host_uses_roblox_h3(host: str) -> bool:
+    return host_in_domains(host, ROBLOX_CDN_DOMAINS)
+
 
 def unquote(a: str) -> str:
     a = str(a).strip()

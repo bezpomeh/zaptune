@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.7.3"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -2659,7 +2659,7 @@ class Engine:
                     "is_ip": bool(o.get("is_ip")), "family": o.get("family"),
                     "strategy_id": o.get("strategy_id"), "strategy_name": o.get("strategy_name"),
                     "mode": o.get("mode", "override"), "ttfb": o.get("ttfb"), "base_ttfb": o.get("base_ttfb"),
-                    "status": o.get("status", "ok"), "fails": o.get("fails", 0),
+                    "h3": o.get("h3"), "status": o.get("status", "ok"), "fails": o.get("fails", 0),
                     "checked_at": o.get("checked_at"), "added_at": o.get("added_at"),
                     "active": bool((o.get("flows") or o.get("mode") == "base") and o.get("family") == base_fam),
                     "rules": [{"proto": f.get("proto"), "pass": bool(f.get("implicit_pass")),
@@ -4047,25 +4047,68 @@ Say "watchdog timeout: ZapTune did not respond to ping"
         return {"id": "host", "name": host, "type": "tcp", "url": url, "category": "blocked",
                 "critical": True, "weight": 1.0, "port": int(port), "read": 4096, "insecure": isip}
 
+    def _probe_host_h3(self, host: str, timeout: float = 6.0) -> dict:
+        """HTTP/3 (QUIC) до хоста: проверяем QUIC-рукопожатие и HTTP-ответ (любой статус).
+        Нужно для Roblox CDN (*.rbxcdn.com): TCP-проба зелёная, а по QUIC модели/скины не грузятся."""
+        res = {"ok": False, "ttfb_ms": None, "status": 0, "error": ""}
+        try:
+            try:
+                import aioquic  # noqa: F401
+            except Exception:
+                res["error"] = "HTTP/3: модуль aioquic не установлен"
+                return res
+            out = _h3_get(host, "/", timeout=max(float(timeout), 6.0),
+                          local_port=_reserve_udp_port(getattr(self._prober, "pr", None)))
+        except Exception as e:  # noqa: BLE001
+            res["error"] = "HTTP/3: " + (type(e).__name__ + ": " + str(e))[:80]
+            return res
+        res["ttfb_ms"] = out.get("ms")
+        res["status"] = int(out.get("status") or 0)
+        if not out.get("ok"):
+            res["error"] = "HTTP/3: " + str(out.get("error") or "ошибка")[:80]
+            return res
+        if not (100 <= res["status"] < 600):
+            res["error"] = f"HTTP/3: HTTP {res['status'] or '—'}"
+            return res
+        res["ok"] = True
+        return res
+
     def _probe_host_once(self, host: str, port: int, attempts: int = 2, timeout: float = 4.0) -> dict:
+        need_h3 = int(port) == 443 and orch.host_uses_roblox_h3(host)
         if self.simulate:
             bad = bool(self.state["settings"].get("_sim_degrade"))
             ttfb = None if bad else round(120 + (abs(hash(host)) % 140), 1)
-            return {"n": attempts, "ok_count": 0 if bad else attempts, "best_ttfb": ttfb,
-                    "error": "симуляция сбоя" if bad else ""}
+            res = {"n": attempts, "ok_count": 0 if bad else attempts, "best_ttfb": ttfb,
+                   "error": "симуляция сбоя" if bad else ""}
+            if need_h3:
+                res["h3"] = {"ok": not bad, "ttfb_ms": ttfb, "status": 200 if not bad else 0,
+                             "error": "" if not bad else "HTTP/3: симуляция сбоя"}
+            return res
         spec = self._host_probe_spec(host, port)
         results = [self._prober.tcp(spec, timeout=timeout) for _ in range(max(1, attempts))]
         oks = [r for r in results if r.get("ok")]
         ttfb = min([r["ttfb_ms"] for r in oks if r.get("ttfb_ms") is not None], default=None)
         err = "" if oks else (results[0].get("error") or "нет ответа")
-        return {"n": len(results), "ok_count": len(oks), "best_ttfb": ttfb, "error": err}
+        res = {"n": len(results), "ok_count": len(oks), "best_ttfb": ttfb, "error": err}
+        if need_h3:
+            h3 = self._probe_host_h3(host, timeout=max(float(timeout), 6.0))
+            res["h3"] = h3
+            if not h3.get("ok"):
+                res["error"] = (err + "; " if err else "") + str(h3.get("error") or "HTTP/3: нет ответа")
+        return res
 
     @staticmethod
     def _host_meas_good(m: dict) -> bool:
         n = int(m.get("n") or 2)
         ok = int(m.get("ok_count") or 0)
         ttfb = m.get("best_ttfb")
-        return ok >= n or (ok >= 1 and ttfb is not None and ttfb <= 650)
+        tcp_good = ok >= n or (ok >= 1 and ttfb is not None and ttfb <= 650)
+        if not tcp_good:
+            return False
+        h3 = m.get("h3")
+        if isinstance(h3, dict) and not h3.get("ok"):
+            return False
+        return True
 
     def _host_update(self, **kw):
         with self._host_lock:
@@ -4106,11 +4149,15 @@ Say "watchdog timeout: ZapTune did not respond to ping"
         self._orch_journal("host_done", host=host, strategy_id=(cand or {}).get("id", ""),
                            strategy=(cand or {}).get("name", ""), ttfb=spec.get("ttfb"),
                            base_ttfb=spec.get("base_ttfb"), mode=mode)
+        h3 = spec.get("h3") or {}
+        h3_txt = ""
+        if h3.get("ok"):
+            h3_txt = (f", HTTP/3 {round(h3['ttfb_ms'])} мс" if h3.get("ttfb_ms") is not None else ", HTTP/3 ок")
         if mode == "base":
-            self.add_log("ok", f"Оркестратор: для {host} базовая стратегия уже работает — отдельное правило не нужно")
+            self.add_log("ok", f"Оркестратор: для {host} базовая стратегия уже работает{h3_txt} — отдельное правило не нужно")
         else:
             self.add_log("ok", f"Оркестратор: для {host} подобрана «{(cand or {}).get('name', '?')}» "
-                               f"({spec.get('ttfb') or '—'} мс) — правило для хоста добавлено")
+                               f"({spec.get('ttfb') or '—'} мс{h3_txt}) — правило для хоста добавлено")
 
     def _run_host_tuning(self, host: str, port: int, auto: bool = False):
         base = self._orch_base_cand()
@@ -4130,6 +4177,9 @@ Say "watchdog timeout: ZapTune did not respond to ping"
             for c in cands:
                 spec, err = self._build_host_override(base, c, host, port, ips)
                 if spec:
+                    if int(port) == 443 and orch.host_uses_roblox_h3(host):
+                        spec["h3"] = {"ok": True, "ttfb_ms": round(80 + (abs(hash(host)) % 60), 1),
+                                      "status": 200, "error": ""}
                     spec.update({"ttfb": round(90 + (abs(hash(host + c["id"])) % 120), 1),
                                  "base_ttfb": None, "auto": auto, "tests": [], "checked_at": time.time()})
                     self._store_host(host, spec, c)
@@ -4160,8 +4210,8 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                 spec = {"host": host, "port": port, "ips": ips, "is_ip": orch.is_ip(host), "family": fam,
                         "strategy_id": base["id"], "strategy_name": base["name"], "flows": [], "mode": "base",
                         "extra_lua": [], "extra_blob": [], "ttfb": m.get("best_ttfb"), "base_ttfb": base_ttfb,
-                        "added_at": time.time(), "checked_at": time.time(), "status": "ok", "fails": 0,
-                        "cooldown_until": 0, "auto": auto, "tests": []}
+                        "h3": m.get("h3"), "added_at": time.time(), "checked_at": time.time(),
+                        "status": "ok", "fails": 0, "cooldown_until": 0, "auto": auto, "tests": []}
                 self._store_host(host, spec, base, "base")
                 return
 
@@ -4187,7 +4237,7 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                 spec, e = self._build_host_override(base, c, host, port, ips)
                 if spec:
                     spec.update({"ttfb": m.get("best_ttfb"), "base_ttfb": base_ttfb, "auto": auto,
-                                 "tests": results[-12:], "checked_at": time.time()})
+                                 "h3": m.get("h3"), "tests": results[-12:], "checked_at": time.time()})
                     found = (c, spec)
                     break
         self._host_update(results=results[-12:])
@@ -4315,6 +4365,8 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                 cur["checked_at"] = time.time()
                 if m.get("best_ttfb"):
                     cur["ttfb"] = m["best_ttfb"]
+                if m.get("h3") is not None:
+                    cur["h3"] = m.get("h3")
                 cur["status"] = "ok" if good else "broken"
                 cur["fails"] = 0 if good else int(cur.get("fails") or 0) + 1
         self._save_orch_hosts()
@@ -4351,6 +4403,8 @@ Say "watchdog timeout: ZapTune did not respond to ping"
                         cur["status"] = "ok"
                         if m.get("best_ttfb"):
                             cur["ttfb"] = m["best_ttfb"]
+                        if m.get("h3") is not None:
+                            cur["h3"] = m.get("h3")
                     else:
                         cur["fails"] = int(cur.get("fails") or 0) + 1
                         cur["status"] = "broken" if cur["fails"] >= 2 else "warn"

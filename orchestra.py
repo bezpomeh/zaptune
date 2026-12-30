@@ -10,6 +10,10 @@ tcp_other; внутри профилей — десятки стратегий �
     фиксированное правило из того же рабочего пресета: fake blobs stun_pat, repeats=4,
     первые 8 пакетов. Официальный оркестратор «назначал рабочими» стратегии для discord,
     из-за которых в звонке пинг сначала нормальный, потом 2000 мс и звук пропадает;
+  * Roblox QUIC/HTTP/3 (UDP 443, домены Roblox и *.rbxcdn.com) — pass без десинка и обучения:
+    Roblox Player качает модели/скины/GUI по HTTP/3, а оркестратор выбирал для rbxcdn.com
+    fake-стратегии (fake_tamper_11 и т.п.), из-за чего часть моделек оставалась серой;
+    остальной QUIC и все остальные хосты по-прежнему проходят штатное самообучение;
   * прочий неизвестный UDP (unknown) — pass: не десинкаем игровой/голосовой UDP вслепую;
   * UDP-порты endpoint'а активного WARP/Amnezia-туннеля исключаются из фильтров WinDivert
     (--wf-udp-out/--wf-udp-in и --wf-raw-part), чтобы перехват winws2 не рвал VPN.
@@ -284,6 +288,20 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
     while voice and voice[0].strip() == "--new":
         voice.pop(0)
     out.extend(voice)
+    # Roblox QUIC/HTTP/3 — pass ПЕРЕД профилем quic: ассеты и модели Roblox не десинкаем
+    try:
+        import orch as _orch
+        roblox_quic = [
+            "--new",
+            "--name=ZapTune_Roblox_QUIC_Pass",
+            "--filter-l7=quic",
+            "--filter-udp=443",
+            "--hostlist-domains=" + ",".join(_orch.ROBLOX_DOMAINS),
+            "--lua-desync=pass",
+        ]
+        out.extend(roblox_quic)
+    except Exception:
+        pass
     for b in profiles:
         key = _extract_key(b)
         if key in DROP_KEYS:

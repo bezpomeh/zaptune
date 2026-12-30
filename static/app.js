@@ -805,9 +805,10 @@
       else { st = "не отвечает"; stCls = "bad"; }
       const ip = !h.is_ip && h.ips && h.ips.length ? `<div class="cand-preset">${esc(h.ips.join(", "))}</div>` : "";
       const rules = (h.rules || []).map((r) => `${r.proto}: ${r.pass ? "pass" : String(r.action || "").split(" ")[0].replace("--lua-desync=", "")}`).join(" · ");
+      const h3 = h.h3 ? `<div class="cand-preset">HTTP/3: ${h.h3.ok ? (h.h3.ttfb_ms != null ? Math.round(h.h3.ttfb_ms) + " мс" : "ок") : "ошибка"}</div>` : "";
       return `<tr>
         <td><div class="cand-name">${esc(h.host)}${h.port && h.port !== 443 ? ":" + h.port : ""}</div>${ip}</td>
-        <td><div class="cand-name">${esc(h.strategy_name || "—")}</div><div class="cand-preset">${esc(rules)}</div></td>
+        <td><div class="cand-name">${esc(h.strategy_name || "—")}</div><div class="cand-preset">${esc(rules)}</div>${h3}</td>
         <td>${h.ttfb != null ? Math.round(h.ttfb) + " мс" : "—"}</td>
         <td><span class="tag ${stCls}">${esc(st)}</span></td>
         <td>${h.checked_at ? fmtTime(h.checked_at) : "—"}</td>

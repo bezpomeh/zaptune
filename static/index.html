@@ -65,7 +65,7 @@
       <div class="foot-pill" id="admin-pill">
         <span class="dot"></span><span id="admin-pill-text">проверка прав…</span>
       </div>
-      <div class="version" id="version-label">v1.7.2</div>
+      <div class="version" id="version-label">v1.7.3</div>
     </div>
   </aside>
 
@@ -296,7 +296,7 @@
 
           <details class="fold inner" id="orch-host-box">
             <summary><span>Правила для сайтов</span></summary>
-            <p class="muted small" style="margin:8px 0 10px">Отдельное правило для одного домена или IP. Остальной трафик идёт через активную стратегию.</p>
+            <p class="muted small" style="margin:8px 0 10px">Отдельное правило для одного домена или IP. Остальной трафик идёт через активную стратегию. Для Roblox CDN дополнительно проверяется HTTP/3 (QUIC).</p>
             <div class="link-row">
               <input class="text-input" id="orch-host-input" type="text" spellcheck="false" placeholder="например, rutracker.org или 1.2.3.4">
               <input class="text-input orch-port" id="orch-host-port" type="number" min="1" max="65535" value="443" title="Порт">
