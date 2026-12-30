@@ -163,7 +163,11 @@ class DnsManager:
         self.last_check_ms = None
         self._load()
         self._load_providers()
-        self.refresh()
+        # В боевом режиме чтение адаптеров через PowerShell занимает 2–5 с на слабых ПК:
+        # не блокируем запуск окна, refresh() выполняется в фоне из Engine.start().
+        # В симуляции refresh() дешёвый и нужен тестам/UI сразу.
+        if self.simulate:
+            self.refresh()
 
     # ---------- persistence ----------
     def _load(self):

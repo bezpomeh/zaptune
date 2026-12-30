@@ -19,8 +19,9 @@ ZapTune — **автономная программа для Windows**: внут
 
 | Файл | Назначение |
 |---|---|
-| `dist\ZapTuneSetup.exe` | Установщик: кладёт всё в `C:\ZapTune` (`ZapTune.exe`, `Uninstall.exe`, `runtime\zapret`, `flowseal2`, `warp`, `presets`, лицензии, `data`), создаёт ярлыки и запись в «Установка и удаление программ», включает автозагрузку. Сам запрашивает права администратора. |
-| `dist\ZapTune.exe` | Основное приложение (один файл, без консоли, права администратора). Работает и без установки — рантайм zapret распакован внутрь. |
+| `dist\ZapTuneSetup.exe` | Установщик: кладёт всё в `C:\ZapTune` (`ZapTune.exe`, `_internal\`, `Uninstall.exe`, `runtime\zapret`, `flowseal2`, `warp`, `presets`, лицензии, `data`), создаёт ярлыки и запись в «Установка и удаление программ», включает автозагрузку. Сам запрашивает права администратора. |
+| `dist\ZapTune\` (`ZapTune.exe` + `_internal\`) | Основное приложение (onedir-сборка, без консоли, права администратора). Папка целиком работает и без установки. Раньше exe был onefile и при каждом запуске распаковывал ~75 МБ / ~800 файлов в `%TEMP%` (5–15 с на слабых ПК) — теперь запуск идёт сразу, без распаковки. |
+| `dist\ZapTune-portable.zip` | Портативный вариант одним архивом: `ZapTune\ZapTune.exe`, `_internal\`, `runtime\`, `flowseal2\`, `presets\`. Достаточно распаковать и запустить `ZapTune.exe`. |
 | `dist\Uninstall.exe` | Деинсталлятор: останавливает ZapTune, восстанавливает DNS (если включён DoH), удаляет задачу автозагрузки, ярлыки, реестр, данные и папку. |
 | `ZapTune.bat` / `ZapTune-sim.bat` / `ZapTune-stop.bat` | Запуск из исходников (обычный / симуляция / остановка). |
 
@@ -279,13 +280,25 @@ Telegram» / «Копировать»; для телефона выберите 
 
 ## Производительность
 
-ZapTune рассчитан на слабые ПК: окно не опрашивает движок, когда свёрнуто/скрыто (опрос раз в 2 с и
-только при видимом окне); снапшот для UI уменьшен с ~340 КБ до ~20–25 КБ (пробы не гоняются в UI и не
-пишутся в `state.json`); статус задачи автозагрузки кэшируется на 60 с, статус WARP — на 30 с, проверка
-порта прокси — на 3 с; фоновые проверки просыпаются 2 раза в секунду и в простое почти не нагружает CPU.
+ZapTune рассчитан на слабые ПК. Что сделано для быстрого запуска и экономии памяти:
+
+* **onedir-сборка вместо onefile**: при запуске ничего не распаковывается в `%TEMP%` (раньше — ~75 МБ /
+  ~800 файлов на каждый запуск, на слабых ПК это 5–15 с до появления окна);
+* **окно открывается сразу**: чтение DNS-адаптеров (PowerShell) и определение базового порта автоподбора
+  (`netsh`) выполняются в фоне/лениво, проверка уже запущенного экземпляра не ждёт HTTP-таймаут,
+  модуль Telegram-прокси `tgws` импортируется только при реальном запуске прокси;
+* **окно WebView2 без отдельного GPU-процесса** (`--in-process-gpu --disable-gpu`, экономия ~40–60 МБ ОЗУ)
+  и с постоянным профилем `data\webview` (повторные запуски быстрее, в `%TEMP%` не остаются временные
+  папки EBWebView);
+* окно не опрашивает движок, когда свёрнуто/скрыто (опрос раз в 2 с и только при видимом окне); снапшот
+  для UI уменьшен с ~340 КБ до ~20–25 КБ (пробы не гоняются в UI и не пишутся в `state.json`); статус
+  задачи автозагрузки кэшируется на 60 с, статус WARP — на 30 с, проверка порта прокси — на 3 с;
+  фоновые проверки просыпаются 2 раза в секунду и в простое почти не нагружают CPU.
+
 В «Настройках» показывается потребление памяти и CPU самим процессом ZapTune. Окно — WebView2 (общий
-системный runtime), без отдельного браузера Edge. Фоновая нагрузка: winws2 (~10–30 МБ) и Python-процесс
-ZapTune (~50–90 МБ ОЗУ в простое).
+системный runtime), без отдельного браузера Edge. Замеры 1.7.7: API готово через ~1 с после запуска
+(в исходниках ~0.35 с), окно с интерфейсом — через ~2 с; суммарная память процессов ZapTune + WebView2
+~185–200 МБ (Python-процесс ZapTune ~85–95 МБ, остальное — WebView2), плюс winws2 (~10–30 МБ).
 
 ## Проверка обновлений и GitHub
 
@@ -305,14 +318,14 @@ ZapTune (~50–90 МБ ОЗУ в простое).
 3. штатно останавливает движок (winws2, Telegram-прокси, WARP, DoH-DNS с восстановлением прежних DNS),
    запускает скачанный установщик в тихом режиме `--silent --target <папка установки>` (автозагрузка
    сохраняется как была);
-4. установщик сам закрывает старый экземпляр, заменяет `ZapTune.exe`, `runtime\`, `flowseal2\`, `warp\`,
-   ярлыки/реестр, сохраняя `data\`, и запускает новую версию — окно открывается уже с обновлённым ZapTune.
+4. установщик сам закрывает старый экземпляр, заменяет `ZapTune.exe`, `_internal\`, `runtime\`, `flowseal2\`,
+   `warp\`, ярлыки/реестр, сохраняя `data\`, и запускает новую версию — окно открывается уже с обновлённым ZapTune.
 
-Если приложение запущено не из установленной копии (например, отдельный exe в `dist`), кнопка
-самообновления не показывается — доступно только «Открыть релиз». В режиме симуляции самообновление
-проигрывается без скачивания и перезапуска (для проверки интерфейса).
+Если приложение запущено не из установленной копии (например, из портативной папки `dist\ZapTune`),
+кнопка самообновления не показывается — доступно только «Открыть релиз». В режиме симуляции
+самообновление проигрывается без скачивания и перезапуска (для проверки интерфейса).
 
-Workflow `.github/workflows/build.yml` на тег `v*` собирает `ZapTune.exe`, `ZapTuneSetup.exe` и
+Workflow `.github/workflows/build.yml` на тег `v*` собирает `ZapTune-portable.zip`, `ZapTuneSetup.exe` и
 прикрепляет их к GitHub Release (версия тега = `APP_VERSION` в `engine.py`).
 
 ## Сборка из исходников
@@ -320,15 +333,15 @@ Workflow `.github/workflows/build.yml` на тег `v*` собирает `ZapTun
 ```
 pip install pyinstaller psutil cryptography httpx h2 certifi pystray pillow pywebview
 python prepare_runtime.py   # runtime\zapret из C:\Zapret\Dev (один раз; уже лежит в репозитории)
-python build_exe.py         # dist\ZapTune.exe (onefile, noconsole, uac-admin, со встроенным runtime)
-python build_installer.py   # + dist\Uninstall.exe и dist\ZapTuneSetup.exe (payload → C:\ZapTune)
+python build_exe.py         # dist\ZapTune\ (onedir: ZapTune.exe + _internal\, рядом runtime\flowseal2\presets)
+python build_installer.py   # + dist\ZapTune-portable.zip, Uninstall.exe и ZapTuneSetup.exe (payload → C:\ZapTune)
 ```
 
 ## Структура
 
 ```
 zapret-tuner\
-  dist\ZapTune.exe / ZapTuneSetup.exe / Uninstall.exe
+  dist\ZapTune\ZapTune.exe (+ _internal\, runtime\, flowseal2\, presets\) / ZapTune-portable.zip / ZapTuneSetup.exe / Uninstall.exe
   build_exe.py, build_installer.py, prepare_runtime.py, icon.ico, LICENSE.txt, README.md
   installer\setup_app.py, installer\uninstall_app.py
   runtime\zapret\  — собственный движок: exe (winws2, WinDivert, dnscrypt-proxy), bin, lua, lists,

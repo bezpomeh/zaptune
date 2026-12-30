@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.7.6"
+APP_VERSION = "1.7.7"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -79,7 +79,7 @@ def _pick_data_dir() -> Path:
 
 
 if FROZEN:
-    # PyInstaller onefile: ресурсы распакованы в _MEIPASS, данные — рядом с exe или в %LOCALAPPDATA%
+    # PyInstaller (onedir/onefile): ресурсы в _MEIPASS (_internal), данные — рядом с exe или в %LOCALAPPDATA%
     RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
     APP_DIR = Path(sys.executable).resolve().parent
 else:
@@ -161,18 +161,31 @@ def _pick_tune_port_base() -> int:
     return 42000
 
 
-TUNE_PORT_BASE = _pick_tune_port_base()
+# Базовый порт определяется запросами netsh (2 подпроцесса, на слабых ПК это заметная
+# задержка старта) — вычисляем лениво, только когда реально нужны тестовые порты.
+_TUNE_PORT_BASE = None
+_TUNE_PORT_LOCK = threading.Lock()
+
+
+def tune_port_base() -> int:
+    global _TUNE_PORT_BASE
+    if _TUNE_PORT_BASE is None:
+        with _TUNE_PORT_LOCK:
+            if _TUNE_PORT_BASE is None:
+                _TUNE_PORT_BASE = _pick_tune_port_base()
+    return _TUNE_PORT_BASE
 
 
 def _tune_worker_range(k: int) -> tuple:
-    lo = TUNE_PORT_BASE + k * TUNE_WORKER_SPAN
+    lo = tune_port_base() + k * TUNE_WORKER_SPAN
     return lo, lo + TUNE_WORKER_SPAN - 1
 
 
 def _tune_wf_excl_expr(lo: int | None = None, hi: int | None = None) -> str:
     """WinDivert-условие «пакет не относится к тестовым портам автоподбора» (--wf-raw-filter)."""
-    lo = TUNE_PORT_BASE if lo is None else int(lo)
-    hi = (TUNE_PORT_BASE + TUNE_PORT_SPAN - 1) if hi is None else int(hi)
+    base = tune_port_base()
+    lo = base if lo is None else int(lo)
+    hi = (base + TUNE_PORT_SPAN - 1) if hi is None else int(hi)
     return (f"(tcp.SrcPort<{lo}||tcp.SrcPort>{hi}||udp.SrcPort<{lo}||udp.SrcPort>{hi})&&"
             f"(tcp.DstPort<{lo}||tcp.DstPort>{hi}||udp.DstPort<{lo}||udp.DstPort>{hi})")
 
@@ -336,8 +349,9 @@ def _ensure_tune_firewall_rules(lo: int | None = None, hi: int | None = None) ->
             return False
         if not exe or not Path(exe).is_file():
             return False
-        lo = TUNE_PORT_BASE if lo is None else int(lo)
-        hi = (TUNE_PORT_BASE + TUNE_PORT_SPAN - 1) if hi is None else int(hi)
+        base = tune_port_base()
+        lo = base if lo is None else int(lo)
+        hi = (base + TUNE_PORT_SPAN - 1) if hi is None else int(hi)
         flags = 0x08000000
         ok_all = True
         for rule_name, proto in (("ZapTune autotune TCP", "tcp"), ("ZapTune autotune UDP", "udp")):
@@ -2322,6 +2336,9 @@ class Engine:
         self._tuning_thread = None
         self._monitor_thread = None
         self._diagnostic_thread = None
+        self._dns_init_done = threading.Event()
+        if simulate:
+            self._dns_init_done.set()
 
         self.winws = FakeWinws(self.zapret_dir) if simulate else RealWinws(self.zapret_dir)
         self._tg_start_lock = threading.Lock()
@@ -2734,6 +2751,11 @@ class Engine:
                         threading.Thread(target=self._startup_apply, args=(target,), daemon=True).start()
         self._monitor_thread = threading.Thread(target=self._monitor_loop, daemon=True)
         self._monitor_thread.start()
+        # чтение DNS-адаптеров (PowerShell) — в фоне, чтобы не задерживать показ окна
+        if self.simulate:
+            self._dns_init_done.set()
+        else:
+            threading.Thread(target=self._dns_initial_refresh, daemon=True, name="zaptune-dns-init").start()
         threading.Thread(target=self._dns_watch_loop, daemon=True, name="zaptune-dns-watch").start()
         try:
             if self.analytics is not None:
@@ -2762,6 +2784,8 @@ class Engine:
                     continue
                 if self.dns.applying:
                     continue
+                if not self._dns_init_done.is_set():
+                    continue  # первичное чтение адаптеров ещё идёт — не запускаем второй PowerShell
                 # официальный клиент WARP сам управляет DNS (127.0.2.2/127.0.2.3) — не воюем с ним
                 try:
                     wst = str((self.warp.official_status() or {}).get("status") or "").lower()
@@ -2774,11 +2798,13 @@ class Engine:
                 enc = bool(self.dns.config.get("encrypted"))
                 dnscrypt_dead = enc and not self.dns._dnscrypt_alive()
                 sig = self.dns.net_signature()
-                due = (sig != last_sig) or (now - last_check >= 90.0) or dnscrypt_dead
+                first = last_sig is None
+                due = first or (sig != last_sig) or (now - last_check >= 90.0) or dnscrypt_dead
                 if not due:
                     continue
                 last_sig, last_check = sig, now
-                if self.dns.is_applied(refresh=True):
+                # при первой проверке адаптеры уже прочитаны первичным refresh — без лишнего PowerShell
+                if self.dns.is_applied(refresh=not first):
                     continue
                 self.add_log("info", "DNS: сохранённые настройки DNS не применены в системе — применяю снова "
                                      "(после перезагрузки/смены сети/сброса DNS)")
@@ -2792,6 +2818,16 @@ class Engine:
                 except Exception:
                     pass
 
+    def _dns_initial_refresh(self):
+        """Первичное чтение DNS-адаптеров в фоне (не блокирует запуск окна)."""
+        time.sleep(0.5)  # даём окну/WebView2 запуститься первыми, PowerShell не спешит
+        try:
+            self.dns.refresh()
+        except Exception:
+            pass
+        finally:
+            self._dns_init_done.set()
+
     def _startup_extras(self):
         """Автозапуск Telegram-прокси, DNS и WARP (если включены в их настройках)."""
         time.sleep(0.6)
@@ -2800,6 +2836,8 @@ class Engine:
         except Exception as e:
             self.add_log("warn", f"Автозапуск Telegram-прокси не удался: {e}")
         try:
+            # ждём первичное чтение адаптеров, чтобы не запускать параллельно несколько PowerShell
+            self._dns_init_done.wait(timeout=15.0)
             if self.dns.managed():
                 self.dns.ensure_applied()
         except Exception as e:
@@ -2963,8 +3001,9 @@ class Engine:
             try:
                 if _ensure_tune_firewall_rules() and not getattr(self, "_fw_rule_logged", False):
                     self._fw_rule_logged = True
+                    _pb = tune_port_base()
                     self.add_log("info", f"Брандмауэр: разрешены тестовые порты автоподбора "
-                                         f"{TUNE_PORT_BASE}–{TUNE_PORT_BASE + TUNE_PORT_SPAN - 1} без запроса")
+                                         f"{_pb}–{_pb + TUNE_PORT_SPAN - 1} без запроса")
             except Exception:
                 pass
         else:

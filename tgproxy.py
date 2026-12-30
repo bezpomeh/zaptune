@@ -18,16 +18,29 @@ import threading
 import time
 from pathlib import Path
 
-try:  # пакет лежит рядом (zapret-tuner/tgws)
-    from tgws import tg_ws_proxy as _proxy_mod
-    from tgws.config import proxy_config as _proxy_config
-    from tgws.utils import get_link_host as _get_link_host
-    _IMPORT_ERROR = ""
-except Exception as _e:  # pragma: no cover
-    _proxy_mod = None
-    _proxy_config = None
-    _get_link_host = None
-    _IMPORT_ERROR = f"{type(_e).__name__}: {_e}"
+# Пакет tgws тянет за собой httpx/httpcore/h2/cryptography (~15 МБ ОЗУ и ~0.2 с старта).
+# Импортируем его лениво — только при реальном запуске прокси, а не при старте ZapTune.
+_proxy_mod = None
+_proxy_config = None
+_get_link_host = None
+_IMPORT_ERROR = ""
+_IMPORT_TRIED = False
+
+
+def _ensure_tgws() -> bool:
+    global _proxy_mod, _proxy_config, _get_link_host, _IMPORT_ERROR, _IMPORT_TRIED
+    if _IMPORT_TRIED:
+        return _proxy_mod is not None and _proxy_config is not None
+    _IMPORT_TRIED = True
+    try:  # пакет лежит рядом (zapret-tuner/tgws)
+        from tgws import tg_ws_proxy as _pm
+        from tgws.config import proxy_config as _pc
+        from tgws.utils import get_link_host as _gl
+        _proxy_mod, _proxy_config, _get_link_host = _pm, _pc, _gl
+        _IMPORT_ERROR = ""
+    except Exception as _e:  # pragma: no cover
+        _IMPORT_ERROR = f"{type(_e).__name__}: {_e}"
+    return _proxy_mod is not None and _proxy_config is not None
 
 DEFAULT_DC = ["2:149.154.167.220", "4:149.154.167.220"]
 _HOSTS = ("127.0.0.1", "0.0.0.0")
@@ -124,7 +137,14 @@ class TgProxyManager:
     # ---------- helpers ----------
     def _compute_link(self) -> str:
         host = str(self.cfg.get("host") or "127.0.0.1")
-        link_host = _get_link_host(host) if _get_link_host else "127.0.0.1"
+        link_host = host
+        if host == "0.0.0.0":
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                    s.connect(("8.8.8.8", 80))
+                    link_host = s.getsockname()[0]
+            except OSError:
+                link_host = "127.0.0.1"
         if not link_host:
             link_host = "127.0.0.1"
         port = int(self.cfg.get("port") or 1353)
@@ -306,7 +326,7 @@ class TgProxyManager:
         with self.lock:
             if self.running or self.starting:
                 return True, ""
-            if _proxy_mod is None or _proxy_config is None:
+            if not _ensure_tgws():
                 self.error = "Модуль Telegram-прокси недоступен: " + (_IMPORT_ERROR or "не найден")
                 return False, self.error
             if self.simulate:

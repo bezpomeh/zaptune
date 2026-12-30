@@ -1,8 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Сборка ZapTune.exe (PyInstaller, onefile, без консоли, с запросом прав администратора).
+"""Сборка ZapTune (PyInstaller, onedir: dist\\ZapTune\\ZapTune.exe + _internal, без консоли,
+с запросом прав администратора).
+
+Раньше exe собирался как onefile и при каждом запуске распаковывал ~75 МБ / ~800 файлов в %TEMP%
+(на слабых ПК это 5–15 с до появления окна). Onedir-сборка стартует сразу, без распаковки.
 
 Запуск:  python build_exe.py
-Результат:  dist\\ZapTune.exe  (рядом можно положить папку presets со своими пресетами).
+Результат:  dist\\ZapTune\\ — готовая портативная папка: ZapTune.exe, _internal\\, runtime\\,
+             flowseal2\\, presets\\, icon.ico, README.md, LICENSE.txt.
 """
 from __future__ import annotations
 
@@ -21,7 +26,12 @@ for _s in (sys.stdout, sys.stderr):
 APP_DIR = Path(__file__).resolve().parent
 DIST_DIR = APP_DIR / "dist"
 BUILD_DIR = APP_DIR / "build"
-EXE_PATH = DIST_DIR / "ZapTune.exe"
+APP_OUT = DIST_DIR / "ZapTune"
+EXE_PATH = APP_OUT / "ZapTune.exe"
+# Внешние папки кладём рядом с exe (а не внутрь _internal): так же устроена установленная
+# версия C:\ZapTune, и они не дублируются в установщике.
+EXTERNAL_DIRS = ("runtime", "flowseal2", "presets")
+EXTERNAL_FILES = ("icon.ico", "README.md", "LICENSE.txt")
 
 
 def main() -> int:
@@ -37,15 +47,12 @@ def main() -> int:
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean",
-        "--onefile", "--noconsole", "--uac-admin",
+        "--onedir", "--noconsole", "--uac-admin",
         "--name", "ZapTune",
         "--distpath", str(DIST_DIR),
         "--workpath", str(BUILD_DIR),
         "--specpath", str(BUILD_DIR),
         "--add-data", f"{APP_DIR / 'static'};static",
-        "--add-data", f"{APP_DIR / 'presets'};presets",
-        "--add-data", f"{APP_DIR / 'flowseal2'};flowseal2",
-        "--add-data", f"{APP_DIR / 'runtime'};runtime",
         "--add-data", f"{APP_DIR / 'icon.ico'};.",
         "--hidden-import", "tgws",
         "--hidden-import", "pystray._win32",
@@ -92,9 +99,29 @@ def main() -> int:
     if p.returncode != 0 or not EXE_PATH.is_file():
         print("Сборка не удалась, код:", p.returncode)
         return 1
-    size_mb = EXE_PATH.stat().st_size / (1024 * 1024)
-    print(f"Готово за {time.time() - t0:.0f} с: {EXE_PATH}  ({size_mb:.1f} МБ)")
-    # при желании можно скопировать exe в корень проекта — не делаем, чтобы не плодить копии
+    # старый onefile-exe из прошлых сборок больше не нужен
+    try:
+        old_exe = DIST_DIR / "ZapTune.exe"
+        if old_exe.is_file():
+            old_exe.unlink()
+    except Exception:
+        pass
+    # внешние папки и файлы рядом с exe (портативная папка = как установленная версия)
+    for name in EXTERNAL_DIRS:
+        src = APP_DIR / name
+        dst = APP_OUT / name
+        if src.is_dir():
+            if dst.exists():
+                shutil.rmtree(dst)
+            shutil.copytree(src, dst)
+        else:
+            print(f"Предупреждение: нет папки {name} — сборка будет неполной")
+    for name in EXTERNAL_FILES:
+        src = APP_DIR / name
+        if src.is_file():
+            shutil.copy2(src, APP_OUT / name)
+    size_mb = sum(f.stat().st_size for f in APP_OUT.rglob("*") if f.is_file()) / (1024 * 1024)
+    print(f"Готово за {time.time() - t0:.0f} с: {APP_OUT}  ({size_mb:.1f} МБ)")
     return 0
 
 

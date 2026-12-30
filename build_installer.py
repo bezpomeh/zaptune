@@ -2,7 +2,9 @@
 """Сборка установщика ZapTune.
 
 Результат:
-  dist\\ZapTune.exe        — основное приложение (onefile, noconsole, uac-admin)
+  dist\\ZapTune\\          — основное приложение (onedir: ZapTune.exe + _internal, noconsole, uac-admin,
+                             рядом runtime\\, flowseal2\\, presets\\ — без распаковки при запуске)
+  dist\\ZapTune-portable.zip — та же папка одним архивом (портативный вариант для релиза)
   dist\\Uninstall.exe      — деинсталлятор (кладётся в папку установки)
   dist\\ZapTuneSetup.exe   — установщик: кладёт всё необходимое в C:\\ZapTune
 
@@ -141,31 +143,53 @@ def ensure_warp_bin() -> list:
     return warns
 
 
+def build_portable_zip() -> bool:
+    """Портативная сборка одним архивом: ZapTune\\ZapTune.exe + _internal + runtime/flowseal2/presets."""
+    src = DIST / "ZapTune"
+    out = DIST / "ZapTune-portable.zip"
+    if not (src / "ZapTune.exe").is_file():
+        return False
+    if out.exists():
+        try:
+            out.unlink()
+        except Exception:
+            pass
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        for root, _dirs, files in os.walk(src):
+            for fn in files:
+                fp = Path(root) / fn
+                arc = Path("ZapTune") / fp.relative_to(src)
+                z.write(fp, str(arc))
+    return out.is_file()
+
+
 def prepare_payload(version: str) -> list:
     warns = []
     if PAYLOAD.exists():
         shutil.rmtree(PAYLOAD)
     PAYLOAD.mkdir(parents=True)
-    # обязательные файлы
-    for name in ("ZapTune.exe", "Uninstall.exe", "icon.ico", "README.md", "LICENSE.txt"):
-        src = DIST / name if name in ("ZapTune.exe", "Uninstall.exe") else APP_DIR / name
-        if src.is_file():
-            shutil.copy2(src, PAYLOAD / name)
-        else:
-            warns.append(f"нет файла {name}")
-    # пользовательские пресеты
-    if (APP_DIR / "presets").is_dir():
-        shutil.copytree(APP_DIR / "presets", PAYLOAD / "presets")
-    # Flowseal 2.0.0 (рантайм + .bat-пресеты)
-    if (APP_DIR / "flowseal2").is_dir():
-        shutil.copytree(APP_DIR / "flowseal2", PAYLOAD / "flowseal2")
-    # собственный движок zapret (winws2, lua, lists, bin, пресеты, dnscrypt-proxy)
-    if (APP_DIR / "runtime" / "zapret" / "exe" / "winws2.exe").is_file():
-        shutil.copytree(APP_DIR / "runtime", PAYLOAD / "runtime")
-    elif not (APP_DIR / "runtime").is_dir():
-        warns.append("нет папки runtime — выполните python prepare_runtime.py")
+    # onedir-папка приложения целиком: ZapTune.exe, _internal\, runtime\, flowseal2\, presets\,
+    # icon.ico, README.md, LICENSE.txt (без дублирования рантайма внутри exe)
+    app_dist = DIST / "ZapTune"
+    if (app_dist / "ZapTune.exe").is_file():
+        shutil.copytree(app_dist, PAYLOAD, dirs_exist_ok=True)
     else:
-        warns.append("runtime неполный (нет runtime\\zapret\\exe\\winws2.exe)")
+        warns.append("нет dist\\ZapTune\\ZapTune.exe — выполните python build_exe.py")
+    if (DIST / "Uninstall.exe").is_file():
+        shutil.copy2(DIST / "Uninstall.exe", PAYLOAD / "Uninstall.exe")
+    else:
+        warns.append("нет файла Uninstall.exe")
+    for name in ("icon.ico", "README.md", "LICENSE.txt"):
+        src = APP_DIR / name
+        if src.is_file() and not (PAYLOAD / name).is_file():
+            shutil.copy2(src, PAYLOAD / name)
+        elif not src.is_file():
+            warns.append(f"нет файла {name}")
+    if not (PAYLOAD / "runtime" / "zapret" / "exe" / "winws2.exe").is_file():
+        if not (APP_DIR / "runtime").is_dir():
+            warns.append("нет папки runtime — выполните python prepare_runtime.py")
+        else:
+            warns.append("runtime неполный (нет runtime\\zapret\\exe\\winws2.exe)")
     # WARP split tunneling: sing-box + wintun
     if (WARP_BIN / "sing-box.exe").is_file():
         shutil.copytree(WARP_BIN, PAYLOAD / "warp")
@@ -188,14 +212,15 @@ def main() -> int:
     (INST / "_version.py").write_text(f'VERSION = "{version}"\n', encoding="utf-8")
     print(f"ZapTune {version}: сборка установщика")
 
-    # 1) основное приложение
-    if not skip_exe or not (DIST / "ZapTune.exe").is_file():
-        print("Сборка ZapTune.exe…")
+    # 1) основное приложение (onedir-папка dist\ZapTune)
+    app_exe = DIST / "ZapTune" / "ZapTune.exe"
+    if not skip_exe or not app_exe.is_file():
+        print("Сборка ZapTune (onedir)…")
         if run([sys.executable, str(APP_DIR / "build_exe.py")], cwd=str(APP_DIR)) != 0:
-            print("Ошибка сборки ZapTune.exe")
+            print("Ошибка сборки ZapTune")
             return 1
-    if not (DIST / "ZapTune.exe").is_file():
-        print("Нет dist\\ZapTune.exe")
+    if not app_exe.is_file():
+        print("Нет dist\\ZapTune\\ZapTune.exe")
         return 1
 
     # 2) деинсталлятор
@@ -207,8 +232,12 @@ def main() -> int:
         print("Ошибка сборки Uninstall.exe")
         return 1
 
-    # 3) WARP-компоненты и payload
-    warns = ensure_warp_bin()
+    # 3) портативный архив, WARP-компоненты и payload
+    print("Сборка портативного архива ZapTune-portable.zip…")
+    warns = []
+    if not build_portable_zip():
+        warns.append("не удалось собрать ZapTune-portable.zip")
+    warns += ensure_warp_bin()
     warns += prepare_payload(version)
 
     # 4) установщик
@@ -222,7 +251,7 @@ def main() -> int:
         return 1
 
     print("\nГотово за %.0f с:" % (time.time() - t0))
-    for name in ("ZapTune.exe", "Uninstall.exe", "ZapTuneSetup.exe"):
+    for name in ("ZapTune\\ZapTune.exe", "ZapTune-portable.zip", "Uninstall.exe", "ZapTuneSetup.exe"):
         f = DIST / name
         if f.is_file():
             print(f"  {f}  ({f.stat().st_size / (1024 * 1024):.1f} МБ)")

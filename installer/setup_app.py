@@ -154,7 +154,7 @@ def _kill_old(target: Path, log):
     _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps_svc], timeout=30)
     # ждём, пока отпустят ключевые файлы (драйвер Monkey, WinDivert.dll, winws2.exe, сам exe)
     for rel_fn in ("runtime\\zapret\\exe\\Monkey64.sys", "runtime\\zapret\\exe\\WinDivert.dll",
-                   "runtime\\zapret\\exe\\winws2.exe", "ZapTune.exe"):
+                   "runtime\\zapret\\exe\\winws2.exe", "ZapTune.exe", "_internal\\python311.dll"):
         fp = target / rel_fn
         if not fp.is_file():
             continue

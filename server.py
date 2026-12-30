@@ -454,7 +454,26 @@ def find_free_port(start: int, host: str, tries: int = 25) -> int | None:
     return None
 
 
-def existing_instance(port: int) -> bool:
+def port_is_free(port: int, host: str = "127.0.0.1") -> bool:
+    """Быстрая проверка «порт свободен» через bind (без прослушивания)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind((host, int(port)))
+        return True
+    except OSError:
+        return False
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+
+
+def existing_instance(port: int, host: str = "127.0.0.1") -> bool:
+    # На Windows подключение к закрытому локальному порту ждёт таймаута (~0.6 с),
+    # поэтому сначала за 0 мс проверяем, свободен ли порт: если да — слушателя нет.
+    if port_is_free(port, host):
+        return False
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=0.6) as r:
             obj = json.loads(r.read().decode("utf-8"))
@@ -536,9 +555,9 @@ def main():
             upd_pending = (time.time() - upd_flag.stat().st_mtime) < 900.0
     except Exception:
         upd_pending = False
-    if upd_pending and existing_instance(args.port):
+    if upd_pending and existing_instance(args.port, args.host):
         deadline = time.time() + 15.0
-        while time.time() < deadline and existing_instance(args.port):
+        while time.time() < deadline and existing_instance(args.port, args.host):
             time.sleep(0.3)
     try:
         if upd_flag.is_file():
@@ -546,7 +565,7 @@ def main():
     except Exception:
         pass
     # уже запущенный экземпляр именно на этом порту? Просто показываем его окно.
-    if existing_instance(args.port):
+    if existing_instance(args.port, args.host):
         log_msg(f"{APP_NAME} уже запущен: http://127.0.0.1:{args.port}/")
         if not no_window and not autostart:
             try:
@@ -617,7 +636,8 @@ def main():
             try:
                 from desktop import DesktopApp
                 has_tray = AppState.tray is not None and getattr(AppState.tray, "available", False)
-                desktop = DesktopApp(url, can_hide=lambda: has_tray, log_cb=log_msg)
+                desktop = DesktopApp(url, can_hide=lambda: has_tray, log_cb=log_msg,
+                                     storage_path=DATA_DIR / "webview")
             except Exception as e:  # noqa: BLE001
                 log_msg(f"Окно приложения: {e}")
             AppState.desktop = desktop

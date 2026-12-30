@@ -8,22 +8,62 @@
 """
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
+# Флаги WebView2: интерфейсу ZapTune не нужен отдельный GPU-процесс и фоновая
+# активность браузера. --in-process-gpu + --disable-gpu убирают процесс GPU
+# (экономия ~40–60 МБ ОЗУ), остальные флаги отключают лишние фоновые службы.
+WEBVIEW2_FLAGS = (
+    "--in-process-gpu --disable-gpu "
+    "--disable-background-networking --disable-component-update --disable-sync "
+    "--disable-default-apps --disable-extensions --no-first-run "
+    "--disable-features=Translate,ElasticOverscroll,AutofillServerCommunication,"
+    "MediaRouter,OptimizationHints"
+)
+
+
+def _prepare_webview2_env():
+    try:
+        cur = (os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") or "").strip()
+    except Exception:
+        cur = ""
+    if "--in-process-gpu" in cur:
+        return
+    try:
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (cur + " " + WEBVIEW2_FLAGS).strip()
+    except Exception:
+        pass
+
 
 class DesktopApp:
     def __init__(self, url: str, title: str = "ZapTune",
-                 width: int = 1400, height: int = 900, can_hide=None, log_cb=None):
+                 width: int = 1400, height: int = 900, can_hide=None, log_cb=None,
+                 storage_path=None):
         self.url = url
         self.title = title
         self.width = width
         self.height = height
         self.can_hide = can_hide or (lambda: False)
         self.log_cb = log_cb or (lambda level, msg: None)
+        self.storage_path = Path(storage_path) if storage_path else None
         self.window = None
         self.available = False
         self.error = ""
         self._closing = False
 
     def run(self, hidden: bool = False) -> bool:
+        # Постоянный профиль WebView2 (data\webview): второй и следующие запуски
+        # открываются быстрее, и в %TEMP% не остаются временные папки EBWebView.
+        start_kw = {"gui": "edgechromium", "debug": False}
+        if self.storage_path is not None:
+            try:
+                self.storage_path.mkdir(parents=True, exist_ok=True)
+                start_kw["private_mode"] = False
+                start_kw["storage_path"] = str(self.storage_path)
+            except Exception:
+                pass
+        _prepare_webview2_env()
         try:
             import webview
         except Exception as e:  # noqa: BLE001
@@ -37,7 +77,7 @@ class DesktopApp:
             )
             self.window.events.closing += self._on_closing
             self.available = True
-            webview.start(gui="edgechromium", debug=False)
+            webview.start(**start_kw)
             return True
         except Exception as e:  # noqa: BLE001
             self.error = f"{type(e).__name__}: {e}"
