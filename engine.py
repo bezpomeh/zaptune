@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.7.5"
+APP_VERSION = "1.7.6"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -510,7 +510,7 @@ FULL_PROBES = [
     _tcp("wot_lesta", "Мир танков (Lesta.ru)", "https://lesta.ru/", "blocked", False, 0.6),
     _tcp("github", "GitHub", "https://github.com/", "normal", True, 0.8),
     _tcp("yandex", "Яндекс", "https://ya.ru/", "normal", True, 0.8),
-    _tcp("vk", "VK", "https://vk.com/", "normal", True, 0.8),
+    _tcp("vk", "VK", "https://vk.ru/", "normal", True, 0.8),
     _tcp("ozon", "Ozon", "https://www.ozon.ru/", "normal", True, 0.8),
     dict(id="ozon_h3", name="Ozon по HTTP/3 (QUIC)", type="h3site", url="https://ozon.ru/",
          expect=(200, 301, 302, 307, 308), category="normal", critical=True, weight=0.8),
