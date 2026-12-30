@@ -124,10 +124,16 @@ YouTube, которые в этот момент работают через у�
 соединения делает встроенная в `winws2.exe` функция `orchestra` с базой обучения `data\orchestra\orchestra.sqlite`
 и общими подсказками `hints.tsv`). ZapTune переписывает в шаблоне пути на свои и вносит исправления:
 
-- **Roblox и Discord (TCP/HTTPS)** обрабатываются штатным обучением оркестратора (без фиксированных
+- **Roblox (TCP/HTTPS)** обрабатывается штатным обучением оркестратора (без фиксированных
   правил): в пулах `tls` и `quic` шаблона уже есть стратегия `pass`
   (`--lua-desync=pass:strategy=pass:stier=k`), поэтому оркестратор сам может выбрать «не трогать»
   для незаблокированных хостов;
+- **Discord TCP/HTTPS** — проверенное правило из «by tryapochka v3» (как в 1.4.14): перед профилями
+  оркестратора стоит `ZapTune_Discord_TLS` для доменов из `lists\discord.txt` (`discord.com`,
+  `gateway.discord.gg`, `discordapp.net`, `discordcdn.com` и др.): `hostfakesplit` с `host=ozon.ru`,
+  `tcp_ts=-1000`, `tcp_md5`, `repeats=4`. Самообучение оркестратора проходило TLS-пробу и WebSocket
+  Hello, но реальное приложение Discord зависало на логотипе: шлюз `gateway.discord.gg` рвался с
+  WebSocket `1006` через 20–60 с. Это тот же случай, что был в 1.4.14 (`ECONNRESET`/`EPROTO`);
 - **QUIC/HTTP/3 (UDP 443) не перехватывается.** Из `--wf-udp-out`/`--wf-udp-in` убирается порт 443,
   удаляются quic raw-part (`quic_bidirectional`) и профиль `quic`. Проверено: даже стратегия `pass`
   через перехваченный winws2 не пропускает QUIC — `rbx_h3` (ассеты/модели Roblox по HTTP/3) и

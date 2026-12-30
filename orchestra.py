@@ -10,6 +10,11 @@ tcp_other; внутри профилей — десятки стратегий �
     фиксированное правило из того же рабочего пресета: fake blobs stun_pat, repeats=4,
     первые 8 пакетов. Официальный оркестратор «назначал рабочими» стратегии для discord,
     из-за которых в звонке пинг сначала нормальный, потом 2000 мс и звук пропадает;
+  * Discord TCP/HTTPS (discord.com, gateway.discord.gg, discordapp.net, discordcdn.com и др. из
+    lists/discord.txt) — проверенное правило из «by tryapochka v3»: hostfakesplit с host=ozon.ru,
+    tcp_ts=-1000, tcp_md5, repeats=4. Самообучение оркестратора для Discord проходило проверки
+    (TLS/Hello), но реальное приложение Discord зависало на экране загрузки: шлюз
+    gateway.discord.gg рвался с WebSocket 1006 через 20–60 с (ECONNRESET/EPROTO);
   * QUIC/HTTP/3 (UDP 443) НЕ перехватывается WinDivert: из --wf-udp-out/--wf-udp-in убирается
     порт 443, удаляются quic raw-part (quic_bidirectional) и профиль quic. Даже стратегия pass
     через перехваченный winws2 QUIC не проходит (rbx_h3/ozon_h3 падали по таймауту, у Roblox
@@ -36,6 +41,17 @@ DROP_KEYS = ("discord", "stun", "quic")
 PASS_KEYS = ("unknown",)
 DATA_FILES = ("whitelist.txt", "hints.tsv", "hints.json", "skip-pass.txt", "site_apps.json",
               "closed-ips.txt", "redirects.json")
+
+# Discord TCP/HTTPS: проверенное правило из «by tryapochka v3» (hostfakesplit с host=ozon.ru,
+# tcp_ts=-1000, tcp_md5, repeats=4). Стратегии самообучения оркестратора пропускали TLS-пробу и
+# probe Hello, но реальный Discord зависал на логотипе: gateway.discord.gg рвался с WS 1006.
+# {discord_list} заменяется в generate() на абсолютный путь lists/discord.txt.
+DISCORD_PROFILE = """--name=ZapTune_Discord_TLS
+--filter-tcp=80,443,1080,2053,2083,2087,2096,8443
+--hostlist={discord_list}
+--out-range=-d10
+--payload=tls_client_hello
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-1000:tcp_md5:repeats=4"""
 
 # Голос Discord и STUN: рабочее правило из «by tryapochka v3 (optimized)» —
 # только STUN / discord_ip_discovery, fake stun_pat x4, первые 8 пакетов; без перебора стратегий.
@@ -313,6 +329,11 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
     while voice and voice[0].strip() == "--new":
         voice.pop(0)
     out.extend(voice)
+    # Discord TCP/HTTPS — проверенное правило (раньше идёт фиксированный VOICE_PROFILE)
+    if (Path(zapret_dir) / "lists" / "discord.txt").is_file():
+        discord = DISCORD_PROFILE.format(discord_list=zap_plain.rstrip("/") + "/lists/discord.txt").split("\n")
+        out.append("--new")
+        out.extend(discord)
     for b in profiles:
         key = _extract_key(b)
         if key in DROP_KEYS:
