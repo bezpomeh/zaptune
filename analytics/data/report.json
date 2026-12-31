@@ -1,12 +1,12 @@
 {
- "generated_at": 1798702491.344101,
+ "generated_at": 1798714000.7804096,
  "window_days": 14,
  "installs_total": 5,
  "installs_active": 5,
- "events_total": 983,
+ "events_total": 1011,
  "versions": [
   {
-   "version": "1.7.7",
+   "version": "1.7.8",
    "installs": 1
   },
   {
@@ -33,27 +33,27 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 750,
-  "strategy_applied": 119,
-  "tuning_finished": 60,
-  "app_start": 31,
-  "update_started": 16,
+  "monitor_degraded": 765,
+  "strategy_applied": 126,
+  "tuning_finished": 62,
+  "app_start": 34,
+  "update_started": 17,
   "dns_applied": 7
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 116
+   "count": 121
   },
   {
    "key": "orchestrator",
-   "count": 34
+   "count": 39
   }
  ],
  "applied_strategies": [
   {
    "key": "orchestra",
-   "count": 29
+   "count": 33
   },
   {
    "key": "by_tryapochka_v3",
@@ -61,7 +61,7 @@
   },
   {
    "key": "flowseal2_general_alt4",
-   "count": 12
+   "count": 13
   },
   {
    "key": "by_tryapochka_v3_optimized",
@@ -80,20 +80,20 @@
    "count": 5
   },
   {
+   "key": "flowseal2_general_alt9",
+   "count": 5
+  },
+  {
+   "key": "flowseal2_general_exp",
+   "count": 4
+  },
+  {
    "key": "community_general_alt_game_filter",
    "count": 4
   },
   {
    "key": "flowseal2_general_alt14",
    "count": 4
-  },
-  {
-   "key": "flowseal2_general_alt9",
-   "count": 4
-  },
-  {
-   "key": "flowseal2_general_exp",
-   "count": 3
   },
   {
    "key": "community_gaming_game_filter",
@@ -153,18 +153,18 @@
   }
  ],
  "apply_reasons": {
-  "tune": 38,
-  "startup": 31,
-  "auto": 21,
+  "tune": 39,
+  "startup": 34,
+  "auto": 23,
   "manual": 16,
+  "mode": 6,
   "cancel": 5,
-  "mode": 5,
   "live": 3
  },
  "failed_probes": [
   {
    "key": "rbx_cf",
-   "count": 399
+   "count": 404
   },
   {
    "key": "stun_sipnet",
@@ -176,7 +176,7 @@
   },
   {
    "key": "roblox",
-   "count": 118
+   "count": 132
   },
   {
    "key": "discord",
@@ -188,7 +188,7 @@
   },
   {
    "key": "rbx_h3",
-   "count": 41
+   "count": 42
   },
   {
    "key": "discord_api",
@@ -240,8 +240,8 @@
   }
  ],
  "tuning": {
-  "runs": 60,
-  "completed": 52,
+  "runs": 62,
+  "completed": 54,
   "cancelled": 8,
   "burst_requeues": 50,
   "best": [
@@ -255,7 +255,7 @@
    },
    {
     "key": "flowseal2_general_alt9",
-    "count": 7
+    "count": 9
    },
    {
     "key": "flowseal2_general_alt13",
@@ -317,7 +317,7 @@
    },
    {
     "key": "flowseal2_general_alt9",
-    "count": 7
+    "count": 9
    },
    {
     "key": "by_tryapochka_v3_optimized",
@@ -369,7 +369,7 @@
    }
   ]
  },
- "monitor_degradations": 750,
+ "monitor_degradations": 765,
  "dns": {
   "OpenDNS": 4,
   "__system__": 3
@@ -386,6 +386,7 @@
   "v1.7.0": 1,
   "v1.7.3": 1,
   "v1.7.4": 1,
-  "v1.7.7": 1
+  "v1.7.7": 1,
+  "v1.7.8": 1
  }
 }
