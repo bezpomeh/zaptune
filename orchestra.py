@@ -6,15 +6,20 @@
 tcp_other; внутри профилей — десятки стратегий с тегами strategy=/stier= и встроенная
 в winws2.exe функция orchestra), переписываем пути на папку ZapTune и вносим исправления:
 
-  * голос Discord / STUN (STUN binding и discord_ip_discovery) — вместо перебора стратегий
-    фиксированное правило из того же рабочего пресета: fake blobs stun_pat, repeats=4,
-    первые 8 пакетов. Официальный оркестратор «назначал рабочими» стратегии для discord,
-    из-за которых в звонке пинг сначала нормальный, потом 2000 мс и звук пропадает;
+  * голос Discord / STUN: первые 8 исходящих пакетов UDP-потока голоса (порты 19294-19344,
+    50000-50100 — IP discovery, STUN и начало RTP-медиа) дублируются fake stun_pat x4
+    (ZapTune_Voice_Media), затем для STUN/ip-discovery работает фиксированное правило
+    ZapTune_Voice_STUN_Discord (blob stun_pat, repeats=4) — без перебора стратегий. Официальный
+    оркестратор «назначал рабочими» стратегии для discord, из-за которых в звонке пинг сначала
+    нормальный, потом 2000 мс и звук пропадает;
   * Discord TCP/HTTPS (discord.com, gateway.discord.gg, discordapp.net, discordcdn.com и др. из
-    lists/discord.txt) — проверенное правило из «by tryapochka v3»: hostfakesplit с host=ozon.ru,
-    tcp_ts=-1000, tcp_md5, repeats=4. Самообучение оркестратора для Discord проходило проверки
-    (TLS/Hello), но реальное приложение Discord зависало на экране загрузки: шлюз
-    gateway.discord.gg рвался с WebSocket 1006 через 20–60 с (ECONNRESET/EPROTO);
+    lists/discord.txt) и голос/видео discord.media (wss://*.discord.media:443/2053/2083/8443) —
+    проверенное правило из «by tryapochka v3»: отдельные фиксированные профили
+    ZapTune_Discord_TLS и ZapTune_Discord_Media_TLS с hostfakesplit (host=ozon.ru, tcp_ts=-1000,
+    tcp_md5, repeats=4). Самообучение оркестратора для Discord проходило проверки (TLS/Hello), но
+    реальное приложение Discord зависало на экране загрузки (gateway.discord.gg рвался с
+    WebSocket 1006), а голосовой шлюз discord.media на портах 2053/2083 попадал в tcp_other с
+    нерабочей стратегией — голосовой чат то подключался, то не подключался;
   * QUIC/HTTP/3 (UDP 443) НЕ перехватывается WinDivert: из --wf-udp-out/--wf-udp-in убирается
     порт 443, удаляются quic raw-part (quic_bidirectional) и профиль quic. Даже стратегия pass
     через перехваченный winws2 QUIC не проходит (rbx_h3/ozon_h3 падали по таймауту, у Roblox
@@ -46,12 +51,33 @@ DATA_FILES = ("whitelist.txt", "hints.tsv", "hints.json", "skip-pass.txt", "site
 # tcp_ts=-1000, tcp_md5, repeats=4). Стратегии самообучения оркестратора пропускали TLS-пробу и
 # probe Hello, но реальный Discord зависал на логотипе: gateway.discord.gg рвался с WS 1006.
 # {discord_list} заменяется в generate() на абсолютный путь lists/discord.txt.
-DISCORD_PROFILE = """--name=ZapTune_Discord_TLS
+# {name} — имя профиля: отдельные фиксированные профили для discord.txt и discord-media.txt.
+DISCORD_PROFILE = """--name={name}
 --filter-tcp=80,443,1080,2053,2083,2087,2096,8443
 --hostlist={discord_list}
 --out-range=-d10
 --payload=tls_client_hello
 --lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-1000:tcp_md5:repeats=4"""
+
+# Discord-домены, для которых в «by tryapochka v3» есть отдельные проверенные профили с тем же
+# правилом hostfakesplit. discord.media — голосовой шлюз и медиа Discord: клиент подключается
+# к wss://<...>.discord.media:443 / :2053 / :2083 / :8443. Без фиксированного профиля порты
+# 2053/2083/8443 попадали в tcp_other, самообучение выбирало нерабочую стратегию — голосовой чат
+# то подключался (если Discord выбирал 443), то висел/не подключался (журнал оркестратора:
+# discord.media:2083 -> tcp_other -> fake-fake_default_tls-r6_e1ec -> fail silent).
+DISCORD_TLS_LISTS = (("ZapTune_Discord_TLS", "discord.txt"),
+                     ("ZapTune_Discord_Media_TLS", "discord-media.txt"))
+
+# Голос Discord: медиа-поток WebRTC идёт по UDP на порты 19294-19344 / 50000-50100 (в звонке
+# наблюдается, например, 104.29.136.168:19311). Первые 8 исходящих пакетов потока (IP discovery,
+# STUN и начало RTP) дублируем fake stun_pat — как в рабочем пресете «Все сайты UDP (айпи)»
+# by tryapochka v3. Без этого DPI периодически задерживает/роняет медиа-UDP: пинг в звонке
+# подскакивает до ~1.2–1.3 с (Ping timeout -> Reconnection started в логе WebRTC Discord).
+VOICE_MEDIA_PROFILE = """--name=ZapTune_Voice_Media
+--filter-udp=19294-19344,50000-50100
+--out-range=-n8
+--payload=all
+--lua-desync=fake:blob=stun_pat:repeats=4"""
 
 # Голос Discord и STUN: рабочее правило из «by tryapochka v3 (optimized)» —
 # только STUN / discord_ip_discovery, fake stun_pat x4, первые 8 пакетов; без перебора стратегий.
@@ -325,15 +351,24 @@ def generate(tpl_dir: Path, work_dir: Path, zapret_dir: Path, exclude_udp_ports=
     # строк, без ведущего «--new».
     # первый профиль после глобальных опций не должен начинаться с «--new» (иначе winws2
     # увидит профиль с пустым фильтром: «Profile 1 (noname) has empty filter...»)
+    vmedia = VOICE_MEDIA_PROFILE.split("\n")
+    while vmedia and vmedia[0].strip() == "--new":
+        vmedia.pop(0)
+    out.extend(vmedia)
     voice = VOICE_PROFILE.split("\n")
     while voice and voice[0].strip() == "--new":
         voice.pop(0)
+    out.append("--new")
     out.extend(voice)
-    # Discord TCP/HTTPS — проверенное правило (раньше идёт фиксированный VOICE_PROFILE)
-    if (Path(zapret_dir) / "lists" / "discord.txt").is_file():
-        discord = DISCORD_PROFILE.format(discord_list=zap_plain.rstrip("/") + "/lists/discord.txt").split("\n")
-        out.append("--new")
-        out.extend(discord)
+    # Discord TCP/HTTPS и голос/видео (discord.media) — проверенные правила (после VOICE_PROFILE)
+    lists_dir = Path(zapret_dir) / "lists"
+    for prof_name, list_file in DISCORD_TLS_LISTS:
+        if (lists_dir / list_file).is_file():
+            discord = DISCORD_PROFILE.format(
+                name=prof_name,
+                discord_list=zap_plain.rstrip("/") + "/lists/" + list_file).split("\n")
+            out.append("--new")
+            out.extend(discord)
     for b in profiles:
         key = _extract_key(b)
         if key in DROP_KEYS:

@@ -35,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     psutil = None
 
-APP_VERSION = "1.7.7"
+APP_VERSION = "1.7.8"
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
@@ -1676,6 +1676,40 @@ def _neutralize_discord_udp_all(args: list) -> list:
     return out
 
 
+_ZAP_VOICE_MEDIA_NAME = "--name=ZapTune_Discord_Voice_Media"
+
+
+def _protect_discord_voice_media(args: list) -> list:
+    """Поставить ПЕРЕД профилем голоса Discord профиль, который дублирует fake-пакеты для первых
+    8 исходящих пакетов всего UDP-потока голоса (порты 19294-19344, 50000-50100) — включая
+    RTP-медиа, а не только STUN/IP discovery. В «by tryapochka v3» это делает общий профиль
+    «Все сайты UDP (айпи)», а в Flowseal 2 такого профиля нет: DPI периодически задерживает или
+    роняет медиа-UDP, и пинг в звонке подскакивает до ~1.2–1.3 с (Ping timeout/Reconnection
+    started в логе WebRTC Discord). Blob и repeats берутся из голосового профиля самого пресета
+    (stun_pat/4 у v3, ACTIVE_DISCORD/6 у Flowseal 2), чтобы не менять проверенную стратегию."""
+    if any(a.strip() == _ZAP_VOICE_MEDIA_NAME for a in args):
+        return args
+    starts = [i for i, a in enumerate(args) if a.strip() == "--new"]
+    for si in starts:
+        ei = next((k for k in starts if k > si), len(args))
+        blk = [a.strip() for a in args[si + 1:ei]]
+        l7 = next((a for a in blk if a.startswith("--filter-l7=")), "").lower()
+        payload = next((a for a in blk if a.startswith("--payload=")), "").lower()
+        if not ("stun" in l7 and "discord" in l7 and "discord_ip_discovery" in payload):
+            continue
+        fake = next((a for a in blk if a.startswith("--lua-desync=fake:") and "blob=" in a), "")
+        m_blob = re.search(r"blob=([A-Za-z0-9_]+)", fake)
+        m_rep = re.search(r"repeats=(\d+)", fake)
+        blob = m_blob.group(1) if m_blob else "stun_pat"
+        reps = m_rep.group(1) if m_rep else "4"
+        block = ["--new", _ZAP_VOICE_MEDIA_NAME,
+                 "--filter-udp=19294-19344,50000-50100",
+                 "--out-range=-n8", "--payload=all",
+                 f"--lua-desync=fake:blob={blob}:repeats={reps}"]
+        return args[:si] + block + args[si:]
+    return args
+
+
 def transform_preset(preset_path: Path, out_path: Path) -> Path:
     """Повторяет преобразование пресета в конфиг winws2, как это делает GUI."""
     text = preset_path.read_text(encoding="utf-8", errors="replace")
@@ -1689,6 +1723,7 @@ def transform_preset(preset_path: Path, out_path: Path) -> Path:
         out.append(line)
     out = _insert_other_sites_profile(out)
     out = _neutralize_discord_udp_all(out)
+    out = _protect_discord_voice_media(out)
     out = strip_udp_443_args(out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
@@ -1778,6 +1813,7 @@ def parse_flowseal2_bat(preset_path: Path, fs2_dir: Path | None = None) -> list:
         args.append(tok)
     if not args:
         raise ValueError("пустой список аргументов после разбора .bat")
+    args = _protect_discord_voice_media(args)
     return strip_udp_443_args(args)
 
 

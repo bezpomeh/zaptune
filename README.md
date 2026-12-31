@@ -129,12 +129,15 @@ YouTube, которые в этот момент работают через у�
   правил): в пулах `tls` и `quic` шаблона уже есть стратегия `pass`
   (`--lua-desync=pass:strategy=pass:stier=k`), поэтому оркестратор сам может выбрать «не трогать»
   для незаблокированных хостов;
-- **Discord TCP/HTTPS** — проверенное правило из «by tryapochka v3» (как в 1.4.14): перед профилями
-  оркестратора стоит `ZapTune_Discord_TLS` для доменов из `lists\discord.txt` (`discord.com`,
-  `gateway.discord.gg`, `discordapp.net`, `discordcdn.com` и др.): `hostfakesplit` с `host=ozon.ru`,
-  `tcp_ts=-1000`, `tcp_md5`, `repeats=4`. Самообучение оркестратора проходило TLS-пробу и WebSocket
-  Hello, но реальное приложение Discord зависало на логотипе: шлюз `gateway.discord.gg` рвался с
-  WebSocket `1006` через 20–60 с. Это тот же случай, что был в 1.4.14 (`ECONNRESET`/`EPROTO`);
+- **Discord TCP/HTTPS и голос/видео** — проверенные правила из «by tryapochka v3»: перед профилями
+  оркестратора стоят `ZapTune_Discord_TLS` для доменов из `lists\discord.txt` (`discord.com`,
+  `gateway.discord.gg`, `discordapp.net`, `discordcdn.com` и др.) и `ZapTune_Discord_Media_TLS` для
+  `lists\discord-media.txt` (`discord.media` — голосовой шлюз `wss://<...>.discord.media` на портах
+  443/2053/2083/8443): `hostfakesplit` с `host=ozon.ru`, `tcp_ts=-1000`, `tcp_md5`, `repeats=4`.
+  Самообучение оркестратора проходило TLS-пробу и WebSocket Hello, но реальное приложение Discord
+  зависало на логотипе (`gateway.discord.gg` рвался с WebSocket `1006` через 20–60 с), а голосовой
+  шлюз `discord.media` на портах 2053/2083 попадал в `tcp_other`, где обучение выбирало нерабочую
+  стратегию — голосовой чат то подключался (если Discord выбирал порт 443), то не подключался;
 - **QUIC/HTTP/3 (UDP 443) не перехватывается.** Из `--wf-udp-out`/`--wf-udp-in` убирается порт 443,
   удаляются quic raw-part (`quic_bidirectional`) и профиль `quic`. Проверено: даже стратегия `pass`
   через перехваченный winws2 не пропускает QUIC — `rbx_h3` (ассеты/модели Roblox по HTTP/3) и
@@ -142,11 +145,13 @@ YouTube, которые в этот момент работают через у�
   напрямую (как в классическом `winws2`), а заблокированные сайты откатываются на TCP, где работает
   оркестратор. Это не фиксированное правило для Roblox: TCP/TLS и остальные протоколы по-прежнему
   на штатном самообучении;
-- **голос Discord / STUN** — профили `discord` и `stun` заменены фиксированным
-  правилом из того же пресета: `--filter-l7=stun,discord`, `--out-range=-n8`, `--payload=stun,discord_ip_discovery`,
-  `--lua-desync=fake:blob=stun_pat:repeats=4` (без перебора стратегий). Раньше оркестратор «назначал
-  рабочими» стратегии для discord, из-за которых в звонке пинг сначала нормальный, потом 2000 мс и звук
-  пропадает;
+- **голос Discord / STUN** — профили `discord` и `stun` заменены фиксированными правилами из того же
+  пресета: `ZapTune_Voice_Media` (`--filter-udp=19294-19344,50000-50100`, `--out-range=-n8`,
+  `--payload=all`, `fake:blob=stun_pat:repeats=4`) дублирует первые 8 исходящих пакетов всего
+  голосового UDP-потока, включая RTP-медиа, а `ZapTune_Voice_STUN_Discord` (`--filter-l7=stun,discord`,
+  `--out-range=-n8`, `--payload=stun,discord_ip_discovery`, `fake:blob=stun_pat:repeats=4`) обрабатывает
+  STUN/ip-discovery (без перебора стратегий). Раньше оркестратор «назначал рабочими» стратегии для
+  discord, из-за которых в звонке пинг сначала нормальный, потом 2000 мс и звук пропадает;
 - **прочий UDP** (`unknown`) — `pass`: игровой/голосовой UDP не десинкается вслепую;
 - **WARP/Amnezia** — UDP-порты endpoint'а активного туннеля исключаются из фильтров WinDivert
   (`--wf-udp-out`/`--wf-udp-in` и `--wf-raw-part`), чтобы перехват winws2 не рвал VPN;
@@ -217,6 +222,14 @@ YouTube, которые в этот момент работают через у�
 действие выполняется само. Ручные действия (кнопки «Применить», «Начать подбор», «Подобрать»,
 «Остановить движок») работают, но при активном звонке спрашивают подтверждение. В симуляции есть кнопка
 «Смоделировать звонок Discord». Если winws2 неожиданно упал, он по-прежнему перезапускается.
+
+**Голосовой UDP-поток Discord.** Во всех пресетах (включая Flowseal 2, где нет общего профиля
+«Все сайты UDP») перед правилом голоса добавляется `ZapTune_Discord_Voice_Media`: первые 8 исходящих
+пакетов UDP-потока на портах 19294–19344 / 50000–50100 (IP discovery, STUN и начало RTP-медиа)
+дублируются fake-пакетами с blob и repeats из голосового профиля пресета (`stun_pat`/4 у
+«by tryapochka», `ACTIVE_DISCORD`/6 у Flowseal 2). Так DPI не начинает периодически задерживать
+медиа-UDP: без этого ping в звонке на Flowseal 2 подскакивал до ~1.2–1.3 с (в логе WebRTC Discord —
+`Ping timeout` и `Reconnection started`).
 
 ## DNS
 
