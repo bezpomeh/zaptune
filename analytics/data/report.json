@@ -1,9 +1,9 @@
 {
- "generated_at": 1798714000.7804096,
+ "generated_at": 1798732425.3674138,
  "window_days": 14,
  "installs_total": 5,
  "installs_active": 5,
- "events_total": 1011,
+ "events_total": 1028,
  "versions": [
   {
    "version": "1.7.8",
@@ -33,9 +33,9 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 765,
-  "strategy_applied": 126,
-  "tuning_finished": 62,
+  "monitor_degraded": 778,
+  "strategy_applied": 128,
+  "tuning_finished": 64,
   "app_start": 34,
   "update_started": 17,
   "dns_applied": 7
@@ -47,13 +47,13 @@
   },
   {
    "key": "orchestrator",
-   "count": 39
+   "count": 41
   }
  ],
  "applied_strategies": [
   {
    "key": "orchestra",
-   "count": 33
+   "count": 35
   },
   {
    "key": "by_tryapochka_v3",
@@ -155,7 +155,7 @@
  "apply_reasons": {
   "tune": 39,
   "startup": 34,
-  "auto": 23,
+  "auto": 25,
   "manual": 16,
   "mode": 6,
   "cancel": 5,
@@ -164,7 +164,7 @@
  "failed_probes": [
   {
    "key": "rbx_cf",
-   "count": 404
+   "count": 409
   },
   {
    "key": "stun_sipnet",
@@ -176,11 +176,11 @@
   },
   {
    "key": "roblox",
-   "count": 132
+   "count": 141
   },
   {
    "key": "discord",
-   "count": 70
+   "count": 72
   },
   {
    "key": "youtube",
@@ -192,15 +192,15 @@
   },
   {
    "key": "discord_api",
-   "count": 35
+   "count": 37
+  },
+  {
+   "key": "discord_ws",
+   "count": 36
   },
   {
    "key": "vk",
    "count": 34
-  },
-  {
-   "key": "discord_ws",
-   "count": 32
   },
   {
    "key": "ozon_h3",
@@ -240,8 +240,8 @@
   }
  ],
  "tuning": {
-  "runs": 62,
-  "completed": 54,
+  "runs": 64,
+  "completed": 56,
   "cancelled": 8,
   "burst_requeues": 50,
   "best": [
@@ -250,11 +250,11 @@
     "count": 11
    },
    {
-    "key": "flowseal2_general_alt4",
-    "count": 9
+    "key": "flowseal2_general_alt9",
+    "count": 11
    },
    {
-    "key": "flowseal2_general_alt9",
+    "key": "flowseal2_general_alt4",
     "count": 9
    },
    {
@@ -312,11 +312,11 @@
     "count": 11
    },
    {
-    "key": "flowseal2_general_alt4",
-    "count": 9
+    "key": "flowseal2_general_alt9",
+    "count": 11
    },
    {
-    "key": "flowseal2_general_alt9",
+    "key": "flowseal2_general_alt4",
     "count": 9
    },
    {
@@ -369,7 +369,7 @@
    }
   ]
  },
- "monitor_degradations": 765,
+ "monitor_degradations": 778,
  "dns": {
   "OpenDNS": 4,
   "__system__": 3
