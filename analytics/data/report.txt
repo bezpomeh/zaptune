@@ -1,10 +1,10 @@
-ZapTune anonymous analytics — 2027-01-02 03:34 UTC
-window: 14 days | installs total: 5 | active: 5 | events: 1028
+ZapTune anonymous analytics — 2027-01-02 10:59 UTC
+window: 14 days | installs total: 5 | active: 5 | events: 1056
 
 Versions: 1.7.8 (1), 1.7.1 (1), 1.5.3 (1), 1.7.6 (1), 1.7.2 (1)
 OS: Windows 10 (5)
-Engines: winws2 (121), orchestrator (41)
-Events (window): monitor_degraded=778, strategy_applied=128, tuning_finished=64, app_start=34, update_started=17, dns_applied=7
+Engines: winws2 (126), orchestrator (41)
+Events (window): monitor_degraded=798, strategy_applied=132, tuning_finished=67, app_start=35, update_started=17, dns_applied=7
 
 Top applied strategies:
       35  orchestra
@@ -18,8 +18,8 @@ Top applied strategies:
        4  flowseal2_general_exp
        4  community_general_alt_game_filter
        4  flowseal2_general_alt14
+       4  community_universal_v5
        3  community_gaming_game_filter
-       3  community_universal_v5
        2  community_testerskiy_by_ssb
        2  community_default_multisplit_stun_game_filter
        1  community_ultimate_main_riot_valorant_game_filter
@@ -32,18 +32,18 @@ Top applied strategies:
        1  v2
        1  flowseal_general_alt7_1_10_3_game_filter
        1  community_general_fake_tls_auto_1_9_9_game_filter
-Apply reasons: tune=39, startup=34, auto=25, manual=16, mode=6, cancel=5, live=3
+Apply reasons: tune=42, startup=35, auto=25, manual=16, mode=6, cancel=5, live=3
 
 Failed probes (top):
      409  rbx_cf
      314  stun_sipnet
-     246  yt_video
+     260  yt_video
      141  roblox
-      72  discord
+      74  discord
       52  youtube
       42  rbx_h3
-      37  discord_api
-      36  discord_ws
+      40  discord_api
+      38  discord_ws
       34  vk
       31  ozon_h3
       20  googlevideo
@@ -55,7 +55,7 @@ Failed probes (top):
        1  yandex
        1  wot_site
 
-Auto-tuning: runs=64 completed=56 cancelled=8 burst_requeues=50
+Auto-tuning: runs=67 completed=59 cancelled=8 burst_requeues=50
   best: community_general_alt_game_filter (11), flowseal2_general_alt9 (11), flowseal2_general_alt4 (9), flowseal2_general_alt13 (3), community_gaming_game_filter (3), community_testerskiy_by_ssb (2), community_universal_v5 (2), v2 (2), community_ultimate_main_riot_valorant_game_filter (1), flowseal2_general_alt11 (1)
   applied after tuning: community_general_alt_game_filter (11), flowseal2_general_alt9 (11), flowseal2_general_alt4 (9), by_tryapochka_v3_optimized (4), flowseal2_general_alt13 (3), community_gaming_game_filter (3), by_tryapochka_v3 (2), v3_hybrid (2), community_testerskiy_by_ssb (2), community_universal_v5 (2)
-Monitor degradations: 778 | DNS: {'OpenDNS': 4, '__system__': 3} | updates: {'v1.7.1': 2, 'v1.7.2': 2, 'v1.7.5': 2, 'v1.7.6': 2, 'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1, 'v1.7.3': 1, 'v1.7.4': 1, 'v1.7.7': 1, 'v1.7.8': 1}
+Monitor degradations: 798 | DNS: {'OpenDNS': 4, '__system__': 3} | updates: {'v1.7.1': 2, 'v1.7.2': 2, 'v1.7.5': 2, 'v1.7.6': 2, 'v1.5.1': 1, 'v1.5.2': 1, 'v1.5.3': 1, 'v1.6.0': 1, 'v1.7.0': 1, 'v1.7.3': 1, 'v1.7.4': 1, 'v1.7.7': 1, 'v1.7.8': 1}

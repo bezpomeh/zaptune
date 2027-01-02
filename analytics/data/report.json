@@ -1,9 +1,9 @@
 {
- "generated_at": 1798860892.9949896,
+ "generated_at": 1798887566.5799224,
  "window_days": 14,
  "installs_total": 5,
  "installs_active": 5,
- "events_total": 1028,
+ "events_total": 1056,
  "versions": [
   {
    "version": "1.7.8",
@@ -33,17 +33,17 @@
   }
  ],
  "event_counts": {
-  "monitor_degraded": 778,
-  "strategy_applied": 128,
-  "tuning_finished": 64,
-  "app_start": 34,
+  "monitor_degraded": 798,
+  "strategy_applied": 132,
+  "tuning_finished": 67,
+  "app_start": 35,
   "update_started": 17,
   "dns_applied": 7
  },
  "engines": [
   {
    "key": "winws2",
-   "count": 121
+   "count": 126
   },
   {
    "key": "orchestrator",
@@ -96,11 +96,11 @@
    "count": 4
   },
   {
-   "key": "community_gaming_game_filter",
-   "count": 3
+   "key": "community_universal_v5",
+   "count": 4
   },
   {
-   "key": "community_universal_v5",
+   "key": "community_gaming_game_filter",
    "count": 3
   },
   {
@@ -153,8 +153,8 @@
   }
  ],
  "apply_reasons": {
-  "tune": 39,
-  "startup": 34,
+  "tune": 42,
+  "startup": 35,
   "auto": 25,
   "manual": 16,
   "mode": 6,
@@ -172,7 +172,7 @@
   },
   {
    "key": "yt_video",
-   "count": 246
+   "count": 260
   },
   {
    "key": "roblox",
@@ -180,7 +180,7 @@
   },
   {
    "key": "discord",
-   "count": 72
+   "count": 74
   },
   {
    "key": "youtube",
@@ -192,11 +192,11 @@
   },
   {
    "key": "discord_api",
-   "count": 37
+   "count": 40
   },
   {
    "key": "discord_ws",
-   "count": 36
+   "count": 38
   },
   {
    "key": "vk",
@@ -240,8 +240,8 @@
   }
  ],
  "tuning": {
-  "runs": 64,
-  "completed": 56,
+  "runs": 67,
+  "completed": 59,
   "cancelled": 8,
   "burst_requeues": 50,
   "best": [
@@ -369,7 +369,7 @@
    }
   ]
  },
- "monitor_degradations": 778,
+ "monitor_degradations": 798,
  "dns": {
   "OpenDNS": 4,
   "__system__": 3
